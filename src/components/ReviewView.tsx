@@ -286,92 +286,112 @@ export function ReviewView({ students, classes, enrollments = [] }: ReviewViewPr
   const monthOptions = Array.from({ length: 12 }, (_, i) => i + 1);
   const currentYear = now.getFullYear();
   const yearOptions = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
+  const selectClass =
+    'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white';
+  const labelClass =
+    'text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-gray-500';
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
-          {locale === 'zh' ? '月度回顾' : 'Monthly Review'}
-        </h2>
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1">
-            <span className="text-xs text-slate-500 dark:text-gray-500">
-              {locale === 'zh' ? '从' : 'From'}
-            </span>
-            <select
-              value={startMonth}
-              onChange={(e) => setStartMonth(parseInt(e.target.value, 10))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
-            >
-              {monthOptions.map((m) => (
-                <option key={m} value={m}>
-                  {getMonthName(m, startYear, locale)}
-                </option>
-              ))}
-            </select>
-            <select
-              value={startYear}
-              onChange={(e) => setStartYear(parseInt(e.target.value, 10))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+      <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
+              {locale === 'zh' ? '月度回顾' : 'Monthly Review'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-gray-500">
+              {locale === 'zh'
+                ? '选择月份与学生，然后导出发给客户的 PNG。'
+                : 'Choose a period and client, then export a PNG to send.'}
+            </p>
           </div>
-          <div className="flex items-center gap-1">
-            <span className="text-xs text-slate-500 dark:text-gray-500">
-              {locale === 'zh' ? '至' : 'To'}
-            </span>
-            <select
-              value={endMonth}
-              onChange={(e) => setEndMonth(parseInt(e.target.value, 10))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
-            >
-              {monthOptions.map((m) => (
-                <option key={m} value={m}>
-                  {getMonthName(m, endYear, locale)}
-                </option>
-              ))}
-            </select>
-            <select
-              value={endYear}
-              onChange={(e) => setEndYear(parseInt(e.target.value, 10))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
-            >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="flex gap-3">
+              <div className="flex flex-col gap-1">
+                <span className={labelClass}>{locale === 'zh' ? '从' : 'From'}</span>
+                <div className="flex items-center gap-1">
+                  <select
+                    value={startMonth}
+                    onChange={(e) => setStartMonth(parseInt(e.target.value, 10))}
+                    className={selectClass}
+                  >
+                    {monthOptions.map((m) => (
+                      <option key={m} value={m}>
+                        {getMonthName(m, startYear, locale)}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={startYear}
+                    onChange={(e) => setStartYear(parseInt(e.target.value, 10))}
+                    className={selectClass}
+                  >
+                    {yearOptions.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className={labelClass}>{locale === 'zh' ? '至' : 'To'}</span>
+                <div className="flex items-center gap-1">
+                  <select
+                    value={endMonth}
+                    onChange={(e) => setEndMonth(parseInt(e.target.value, 10))}
+                    className={selectClass}
+                  >
+                    {monthOptions.map((m) => (
+                      <option key={m} value={m}>
+                        {getMonthName(m, endYear, locale)}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={endYear}
+                    onChange={(e) => setEndYear(parseInt(e.target.value, 10))}
+                    className={selectClass}
+                  >
+                    {yearOptions.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className={labelClass}>{locale === 'zh' ? '本页语言' : 'Page language'}</span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={locale}
+                  onChange={(e) => {
+                    const next = e.target.value as 'en' | 'zh';
+                    setLocale(next);
+                    try {
+                      localStorage.setItem(REVIEW_LOCALE_STORAGE_KEY, next);
+                    } catch {
+                      // storage unavailable; the choice just won't persist
+                    }
+                  }}
+                  className={selectClass}
+                >
+                  <option value="zh">中文</option>
+                  <option value="en">English</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleExport}
+                  disabled={exporting || loading || studentSessions.length === 0}
+                  className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {exporting ? 'Exporting...' : locale === 'zh' ? '导出 PNG' : 'Export PNG'}
+                </button>
+              </div>
+            </div>
           </div>
-          <select
-            value={locale}
-            onChange={(e) => {
-              const next = e.target.value as 'en' | 'zh';
-              setLocale(next);
-              try {
-                localStorage.setItem(REVIEW_LOCALE_STORAGE_KEY, next);
-              } catch {
-                // storage unavailable; the choice just won't persist
-              }
-            }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
-          >
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-          </select>
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={exporting || loading || studentSessions.length === 0}
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {exporting ? 'Exporting...' : locale === 'zh' ? '导出 PNG' : 'Export PNG'}
-          </button>
         </div>
       </div>
 

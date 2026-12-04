@@ -18,50 +18,55 @@ interface ReviewExportProps {
   currency?: string;
 }
 
-type SymbolType = 'completed' | 'cancelled' | 'moved-time' | 'completed-moved' | 'additional';
+type SymbolType = 'completed' | 'rescheduled' | 'additional' | 'cancelled' | 'moved-from';
+type ChangeType = 'rescheduled' | 'additional' | 'cancelled';
 
 const LABELS = {
   en: {
     titleSuffix: 'Review',
-    planned: 'Planned',
-    actual: 'Actual',
-    sessions: 'sessions',
-    additional: 'Additional',
-    cancelled: 'Cancelled',
+    scheduled: 'Scheduled',
+    attended: 'Attended',
     completed: 'Completed',
-    moved: 'Rescheduled',
+    cancelled: 'Cancelled',
+    rescheduled: 'Rescheduled',
+    additional: 'Additional',
     totalCharge: 'Total charge',
-    summary: 'Monthly summary',
+    summary: 'At a glance',
+    calendar: 'Attendance calendar',
+    changes: 'Changes this month',
+    noChanges: 'No changes this month.',
+    sourceNote: 'Based on class records for this period',
+    hours: 'hrs',
     legend: 'Legend',
     allMonths: 'Total for all months',
-    changeNote: (moved: number, cancelled: number, additional: number) => {
-      const parts: string[] = [];
-      if (moved > 0) parts.push(`${moved} session${moved === 1 ? '' : 's'} rescheduled`);
-      if (cancelled > 0) parts.push(`${cancelled} cancelled`);
-      if (additional > 0) parts.push(`${additional} additional`);
-      return parts.length > 0 ? parts.join(', ') : 'No changes this month.';
+    changeTypes: {
+      rescheduled: 'Rescheduled',
+      additional: 'Additional',
+      cancelled: 'Cancelled',
     },
     weekday: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
   },
   zh: {
     titleSuffix: '回顾',
-    planned: '计划',
-    actual: '实际',
-    sessions: '节课',
-    additional: '加课',
-    cancelled: '取消',
+    scheduled: '已安排',
+    attended: '实际上课',
     completed: '已完成',
-    moved: '改期',
+    cancelled: '取消',
+    rescheduled: '改期',
+    additional: '加课',
     totalCharge: '总费用',
-    summary: '月度摘要',
+    summary: '本月概览',
+    calendar: '出勤日历',
+    changes: '本月变更',
+    noChanges: '本月无变更。',
+    sourceNote: '根据本期间课程记录',
+    hours: '小时',
     legend: '图例',
     allMonths: '所有月份合计',
-    changeNote: (moved: number, cancelled: number, additional: number) => {
-      const parts: string[] = [];
-      if (moved > 0) parts.push(`${moved}节课改期`);
-      if (cancelled > 0) parts.push(`${cancelled}节课取消`);
-      if (additional > 0) parts.push(`${additional}节加课`);
-      return parts.length > 0 ? parts.join('，') : '本月无变更。';
+    changeTypes: {
+      rescheduled: '改期',
+      additional: '加课',
+      cancelled: '取消',
     },
     weekday: ['一', '二', '三', '四', '五', '六', '日'],
   },
@@ -77,6 +82,10 @@ const C = {
   muted: '#94a3b8',
   faint: '#64748b',
   accent: '#6366f1',
+  success: '#4ade80',
+  warning: '#fbbf24',
+  danger: '#f87171',
+  violet: '#a78bfa',
 };
 
 const FONT =
@@ -93,34 +102,24 @@ const SYMBOLS: Record<
 > = {
   cancelled: {
     score: 5,
-    labelEn: 'Cancelled / No-show',
-    labelZh: '取消 / 缺课',
+    labelEn: 'Cancelled',
+    labelZh: '取消',
     render: (size = 16) => (
-      <svg width={size} height={size} viewBox="0 0 16 16" stroke="#f87171" strokeWidth="2.2" strokeLinecap="round" fill="none">
+      <svg width={size} height={size} viewBox="0 0 16 16" stroke={C.danger} strokeWidth="2.2" strokeLinecap="round" fill="none">
         <line x1="4" y1="4" x2="12" y2="12" />
         <line x1="12" y1="4" x2="4" y2="12" />
       </svg>
     ),
   },
-  'completed-moved': {
+  rescheduled: {
     score: 4,
-    labelEn: 'Completed (moved)',
-    labelZh: '已完成（改期）',
-    render: (size = 16) => (
-      <svg width={size} height={size} viewBox="0 0 16 16" fill="none">
-        <circle cx="8" cy="8" r="6" fill="#fb923c" />
-      </svg>
-    ),
-  },
-  'moved-time': {
-    score: 4,
-    labelEn: 'Moved away',
+    labelEn: 'Rescheduled',
     labelZh: '改期',
     render: (size = 16) => (
-      <svg width={size} height={size} viewBox="0 0 16 16" stroke="#fb923c" strokeWidth="2" strokeLinecap="round" fill="none">
+      <svg width={size} height={size} viewBox="0 0 16 16" stroke={C.warning} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none">
         <circle cx="8" cy="8" r="6" />
-        <line x1="8" y1="8" x2="8" y2="5" />
-        <line x1="8" y1="8" x2="11" y2="8" />
+        <path d="M5.2 8a2.8 2.8 0 1 1 2.8 2.8" />
+        <polyline points="5.2 5.2 5.2 8 8 8" />
       </svg>
     ),
   },
@@ -129,7 +128,7 @@ const SYMBOLS: Record<
     labelEn: 'Additional',
     labelZh: '加课',
     render: (size = 16) => (
-      <svg width={size} height={size} viewBox="0 0 16 16" stroke="#4ade80" strokeWidth="2.2" strokeLinecap="round" fill="none">
+      <svg width={size} height={size} viewBox="0 0 16 16" stroke={C.violet} strokeWidth="2.2" strokeLinecap="round" fill="none">
         <line x1="8" y1="4" x2="8" y2="12" />
         <line x1="4" y1="8" x2="12" y2="8" />
       </svg>
@@ -141,7 +140,19 @@ const SYMBOLS: Record<
     labelZh: '按计划完成',
     render: (size = 16) => (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none">
-        <circle cx="8" cy="8" r="6" fill="#4ade80" />
+        <circle cx="8" cy="8" r="6" fill={C.success} />
+        <path d="M4.8 8.2l2.2 2.2 4.2-4.8" stroke="#052e16" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  'moved-from': {
+    score: 0,
+    labelEn: 'Moved from',
+    labelZh: '原定位置',
+    render: (size = 16) => (
+      <svg width={size} height={size} viewBox="0 0 16 16" stroke={C.faint} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none">
+        <polyline points="6.5 4.5 4 8 6.5 11.5" />
+        <line x1="4" y1="8" x2="10" y2="8" />
       </svg>
     ),
   },
@@ -149,8 +160,13 @@ const SYMBOLS: Record<
 
 function classifySession(session: Session): SymbolType | null {
   if (session.status === 'cancelled') return 'cancelled';
-  if (session.movedFromDate && session.movedFromDate !== session.plannedDate) return 'completed-moved';
-  if (session.movedFromTime && session.movedFromTime !== session.plannedTime) return 'moved-time';
+  if (
+    (session.movedFromDate && session.movedFromDate !== session.plannedDate) ||
+    (session.movedFromTime && session.movedFromTime !== session.plannedTime) ||
+    session.status === 'moved'
+  ) {
+    return 'rescheduled';
+  }
   if (session.isAdditional) return 'additional';
   if (session.status === 'completed') return 'completed';
   return null;
@@ -186,27 +202,27 @@ function formatCurrency(amount: number, symbol: string): string {
   return formatMoney(amount, symbol);
 }
 
-function computeSessionCharge(
-  session: Session,
-  student: Student | undefined,
-  enrollments: Enrollment[]
-): number {
-  const hours = session.durationMinutes / 60;
-  if (session.rateMode === 'flat' && session.rateValue != null) {
-    return session.rateValue;
-  }
-  let hourly = 0;
-  if (session.rateMode === 'override' && session.rateValue != null) {
-    hourly = session.rateValue;
-  } else if (student) {
-    const enrollment = session.classId
-      ? enrollments.find(
-          (e) => e.studentId === student.id && e.classId === session.classId && e.status === 'active'
-        )
-      : undefined;
-    hourly = enrollment?.customRate ?? student.defaultRate ?? 0;
-  }
-  return hourly * hours;
+function formatShortDate(dateStr: string, locale: 'en' | 'zh'): string {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  const [year, month, day] = parts.map(Number);
+  if (!year || !month || !day) return dateStr;
+  if (locale === 'zh') return `${month}月${day}日`;
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function formatTime(time: string): string {
+  return time.slice(0, 5);
+}
+
+interface ChangeItem {
+  id: string;
+  type: ChangeType;
+  text: string;
+  sortKey: string;
 }
 
 interface MonthSection {
@@ -217,6 +233,7 @@ interface MonthSection {
   daysInMonth: number;
   sessionsByDay: Map<number, Session[]>;
   sourceDays: Map<number, Session[]>;
+  changes: ChangeItem[];
   completedCount: number;
   cancelledCount: number;
   movedCount: number;
@@ -230,7 +247,7 @@ export function ReviewExport({
   months,
   sessions,
   classes,
-  students: _students,
+  students,
   enrollments = [],
   student,
   familyGroup,
@@ -251,10 +268,8 @@ export function ReviewExport({
       ? `${monthName(first.month, first.year)} ${t.titleSuffix}`
       : `${monthName(first.month, first.year)} – ${monthName(last.month, last.year)} ${t.titleSuffix}`;
 
-  // Header: student name > family group > class group > fallback
   const headerName = student?.name ?? familyGroup ?? classGroup?.name ?? getHeaderName(sessions, classes, locale);
 
-  // Family mode: attribute each session to a group student for colour-coding
   const resolveOwner = (session: Session): Student | undefined => {
     if (!familyGroupStudents?.length) return undefined;
     if (session.studentId) {
@@ -268,7 +283,50 @@ export function ReviewExport({
     return undefined;
   };
 
-  const legendItems: SymbolType[] = ['completed', 'completed-moved', 'moved-time', 'cancelled', 'additional'];
+  const ownerName = (session: Session): string => {
+    const familyOwner = resolveOwner(session);
+    if (familyOwner) return familyOwner.name;
+
+    if (session.studentId) {
+      const found = students.find((s) => s.id === session.studentId);
+      if (found) return found.name;
+    }
+
+    if (session.classId) {
+      if (classGroup?.id === session.classId) return classGroup.name;
+      const cls = classes.find((c) => c.id === session.classId);
+      if (cls) return cls.name;
+      const familyMember = familyGroupStudents?.find((s) =>
+        enrollments.some((e) => e.classId === session.classId && e.studentId === s.id)
+      );
+      if (familyMember) return familyMember.name;
+    }
+
+    return '';
+  };
+
+  const changeText = (session: Session, type: ChangeType): string => {
+    const owner = ownerName(session);
+    const prefix = owner ? `${owner} · ` : '';
+
+    if (type === 'rescheduled') {
+      const fromDate = session.movedFromDate ?? session.plannedDate;
+      const fromTime = session.movedFromTime ?? session.plannedTime;
+      if (fromDate !== session.plannedDate) {
+        return `${prefix}${formatShortDate(fromDate, locale)} ${formatTime(fromTime)} → ${formatShortDate(session.plannedDate, locale)} ${formatTime(session.plannedTime)}`;
+      }
+      return `${prefix}${formatShortDate(session.plannedDate, locale)} ${formatTime(fromTime)} → ${formatTime(session.plannedTime)}`;
+    }
+
+    if (type === 'additional') {
+      const hours = Math.round((session.durationMinutes / 60) * 100) / 100;
+      return `${prefix}${formatShortDate(session.plannedDate, locale)} ${formatTime(session.plannedTime)} · ${hours} ${t.hours}`;
+    }
+
+    return `${prefix}${formatShortDate(session.plannedDate, locale)} ${formatTime(session.plannedTime)}`;
+  };
+
+  const legendItems: SymbolType[] = ['completed', 'rescheduled', 'additional', 'cancelled', 'moved-from'];
 
   const monthSections: MonthSection[] = months.map(({ month, year }) => {
     const prefix = `${year}-${String(month).padStart(2, '0')}`;
@@ -283,7 +341,6 @@ export function ReviewExport({
     const sourceDays = new Map<number, Session[]>();
 
     for (const session of monthSessions) {
-      // Bucket by the date that falls in this month (planned, else actual for moved-in sessions)
       const dateStr = session.plannedDate.startsWith(prefix) ? session.plannedDate : session.actualDate!;
       const day = parseInt(dateStr.slice(8, 10), 10);
       if (day >= 1 && day <= daysInMonth) {
@@ -308,12 +365,40 @@ export function ReviewExport({
       list.sort((a, b) => a.plannedTime.localeCompare(b.plannedTime));
     }
 
+    const changes: ChangeItem[] = [];
+    for (const session of monthSessions) {
+      const type = classifySession(session);
+      if (session.status === 'cancelled') {
+        changes.push({
+          id: `${session.id}-cancelled`,
+          type: 'cancelled',
+          text: changeText(session, 'cancelled'),
+          sortKey: session.plannedDate,
+        });
+      } else {
+        if (type === 'rescheduled') {
+          changes.push({
+            id: `${session.id}-rescheduled`,
+            type: 'rescheduled',
+            text: changeText(session, 'rescheduled'),
+            sortKey: session.movedFromDate ?? session.plannedDate,
+          });
+        }
+        if (session.isAdditional) {
+          changes.push({
+            id: `${session.id}-additional`,
+            type: 'additional',
+            text: changeText(session, 'additional'),
+            sortKey: session.plannedDate,
+          });
+        }
+      }
+    }
+    changes.sort((a, b) => a.sortKey.localeCompare(b.sortKey) || a.type.localeCompare(b.type));
+
     const completedCount = monthSessions.filter((s) => classifySession(s) === 'completed').length;
     const cancelledCount = monthSessions.filter((s) => s.status === 'cancelled').length;
-    const movedCount = monthSessions.filter((s) => {
-      const type = classifySession(s);
-      return type === 'completed-moved' || type === 'moved-time';
-    }).length;
+    const movedCount = monthSessions.filter((s) => classifySession(s) === 'rescheduled').length;
     const additionalCount = monthSessions.filter((s) => s.isAdditional).length;
 
     const plannedCount = monthSessions.filter((s) => !s.isAdditional).length;
@@ -324,7 +409,6 @@ export function ReviewExport({
         monthSessions.reduce((sum, s) => {
           if (s.status !== 'completed' && !s.isAdditional) return sum;
 
-          // Class group mode: use class rate for all sessions
           if (classGroup) {
             const hours = s.durationMinutes / 60;
             if (s.rateMode === 'flat' && s.rateValue != null) {
@@ -337,7 +421,6 @@ export function ReviewExport({
             return sum + rate * hours;
           }
 
-          // Single student / family mode
           if (student) {
             return sum + computeSessionCharge(s, student, enrollments);
           }
@@ -357,6 +440,7 @@ export function ReviewExport({
       daysInMonth,
       sessionsByDay,
       sourceDays,
+      changes,
       completedCount,
       cancelledCount,
       movedCount,
@@ -384,29 +468,30 @@ export function ReviewExport({
     marginBottom: 10,
   };
 
-  const iconWrap = (ring?: string): CSSProperties => ({
+  const iconWrap = (): CSSProperties => ({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
     width: 16,
     height: 16,
-    borderRadius: 999,
-    boxShadow: ring ? `0 0 0 2px ${ring}` : undefined,
-    margin: ring ? 2 : 0,
   });
 
-  const Tile = ({ label, value }: { label: string; value: string | number }) => (
+  const Chip = ({ children, tone }: { children: ReactNode; tone?: string }) => (
     <div
       style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        borderRadius: 999,
+        padding: '4px 8px',
         background: C.cardDeep,
-        border: `1px solid ${C.border}`,
-        borderRadius: 12,
-        padding: '10px 6px',
-        textAlign: 'center',
+        border: `1px solid ${tone ?? C.border}`,
+        color: tone ?? C.muted,
+        fontSize: 11,
+        fontWeight: 600,
       }}
     >
-      <div style={{ fontSize: 20, fontWeight: 700, color: C.text, lineHeight: 1.1 }}>{value}</div>
-      <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>{label}</div>
+      {children}
     </div>
   );
 
@@ -427,39 +512,94 @@ export function ReviewExport({
       {/* Header */}
       <div
         style={{
-          background: `linear-gradient(135deg, ${C.accent} 0%, #4338ca 100%)`,
-          borderRadius: 16,
-          textAlign: 'center',
-          padding: '20px 16px',
+          ...panel,
+          borderLeft: `4px solid ${C.accent}`,
+          padding: '16px',
         }}
       >
-        <div style={{ fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.85 }}>
+        <div style={{ fontSize: 11, letterSpacing: '0.14em', textTransform: 'uppercase', color: C.muted }}>
           {title}
         </div>
-        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6, color: '#ffffff' }}>{headerName}</div>
+        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6, color: C.text }}>{headerName}</div>
+        <div style={{ fontSize: 11, color: C.muted, marginTop: 6 }}>{t.sourceNote}</div>
       </div>
 
       {monthSections.map((section) => (
         <div key={`${section.year}-${section.month}`} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, textAlign: 'center', color: C.text }}>
+            {section.label}
+          </div>
+
+          {/* At a glance */}
+          <div style={panel}>
+            <div style={sectionLabel}>{t.summary}</div>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 10, color: C.muted }}>{t.scheduled}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.15 }}>{section.plannedCount}</div>
+              </div>
+              <div style={{ fontSize: 18, color: C.faint, paddingBottom: 5 }}>→</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 10, color: C.muted }}>{t.attended}</div>
+                <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.15 }}>{section.actualCount}</div>
+              </div>
+              <div style={{ textAlign: 'right', marginLeft: 'auto', maxWidth: 150 }}>
+                <div style={{ fontSize: 10, color: C.muted }}>{t.totalCharge}</div>
+                <div style={{ fontSize: 17, fontWeight: 700, color: '#ffffff' }}>
+                  {formatCurrency(section.totalCharge, currency)}
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+              <Chip tone={C.success}>{t.completed} {section.completedCount}</Chip>
+              <Chip tone={C.warning}>{t.rescheduled} {section.movedCount}</Chip>
+              <Chip tone={C.violet}>{t.additional} {section.additionalCount}</Chip>
+              <Chip tone={C.danger}>{t.cancelled} {section.cancelledCount}</Chip>
+            </div>
+          </div>
+
+          {/* Changes */}
+          <div style={panel}>
+            <div style={sectionLabel}>{t.changes}</div>
+            {section.changes.length === 0 ? (
+              <div style={{ fontSize: 12, color: C.muted }}>{t.noChanges}</div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {(['rescheduled', 'additional', 'cancelled'] as ChangeType[]).map((type) => {
+                  const items = section.changes.filter((c) => c.type === type);
+                  if (items.length === 0) return null;
+                  const tone = type === 'rescheduled' ? C.warning : type === 'additional' ? C.violet : C.danger;
+                  return (
+                    <div key={type}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: tone, marginBottom: 4 }}>
+                        {t.changeTypes[type]}
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        {items.map((item) => (
+                          <div
+                            key={item.id}
+                            style={{
+                              fontSize: 12,
+                              color: C.text,
+                              lineHeight: 1.5,
+                              paddingLeft: 8,
+                              borderLeft: `2px solid ${tone}`,
+                            }}
+                          >
+                            {item.text}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Calendar */}
           <div style={panel}>
-            <div style={{ fontSize: 16, fontWeight: 600, textAlign: 'center' }}>{section.label}</div>
-            <div
-              style={{
-                fontSize: 12,
-                color: C.muted,
-                textAlign: 'center',
-                background: C.cardDeep,
-                borderRadius: 8,
-                padding: '6px 8px',
-                margin: '10px 0 14px',
-              }}
-            >
-              {t.planned}: {section.plannedCount} {t.sessions} · {t.actual}: {section.actualCount} {t.sessions}
-              {section.additionalCount > 0 && ` (+${section.additionalCount} ${t.additional})`}
-              {section.cancelledCount > 0 && ` (${section.cancelledCount} ${t.cancelled})`}
-            </div>
-
+            <div style={sectionLabel}>{t.calendar}</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
               {t.weekday.map((d) => (
                 <div key={d} style={{ textAlign: 'center', fontSize: 11, color: C.faint }}>
@@ -479,6 +619,9 @@ export function ReviewExport({
                 const symbol = getDaySymbol(daySessions);
                 const hasSource = srcSessions.length > 0;
                 const active = daySessions.length > 0 || hasSource;
+                const owners = familyGroup
+                  ? Array.from(new Set(daySessions.map((s) => ownerName(s)).filter(Boolean)))
+                  : [];
 
                 return (
                   <div
@@ -513,58 +656,34 @@ export function ReviewExport({
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          flexWrap: 'wrap',
-                          gap: 1,
+                          gap: 2,
+                          flexWrap: 'nowrap',
                         }}
                       >
-                        {familyGroup
-                          ? daySessions.map((s) => {
-                              const type = classifySession(s);
-                              if (!type) return null;
-                              const ring = resolveOwner(s)?.color;
-                              return (
-                                <span key={s.id} style={iconWrap(ring)}>
-                                  {SYMBOLS[type].render(12)}
-                                </span>
-                              );
-                            })
-                          : symbol && <span style={iconWrap()}>{SYMBOLS[symbol].render(14)}</span>}
-                        {hasSource && <span style={iconWrap()}>{SYMBOLS['moved-time'].render(familyGroup ? 12 : 14)}</span>}
+                        {symbol && <span style={iconWrap()}>{SYMBOLS[symbol].render(14)}</span>}
+                        {daySessions.length > 1 && (
+                          <span style={{ fontSize: 9, color: C.muted }}>×{daySessions.length}</span>
+                        )}
+                        {owners.length > 0 && (
+                          <span
+                            style={{
+                              fontSize: 9,
+                              color: C.text,
+                              maxWidth: 22,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {owners.slice(0, 2).map((name) => name.slice(0, 1)).join('')}
+                          </span>
+                        )}
+                        {hasSource && <span style={iconWrap()}>{SYMBOLS['moved-from'].render(10)}</span>}
                       </div>
                     )}
                   </div>
                 );
               })}
-            </div>
-          </div>
-
-          {/* Summary */}
-          <div style={panel}>
-            <div style={sectionLabel}>{t.summary}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-              <Tile label={t.completed} value={section.completedCount} />
-              <Tile label={t.cancelled} value={section.cancelledCount} />
-              <Tile label={t.moved} value={section.movedCount} />
-              <Tile label={t.additional} value={section.additionalCount} />
-              <Tile label={t.actual} value={section.actualCount} />
-            </div>
-            <div style={{ fontSize: 12, color: C.muted, marginTop: 12, textAlign: 'center' }}>
-              {t.changeNote(section.movedCount, section.cancelledCount, section.additionalCount)}
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'baseline',
-                borderTop: `1px solid ${C.border}`,
-                marginTop: 12,
-                paddingTop: 12,
-              }}
-            >
-              <span style={{ fontSize: 14, color: C.muted }}>{t.totalCharge}</span>
-              <span style={{ fontSize: 24, fontWeight: 700, color: '#ffffff' }}>
-                {formatCurrency(section.totalCharge, currency)}
-              </span>
             </div>
           </div>
         </div>
@@ -642,4 +761,27 @@ export function ReviewExport({
       </div>
     </div>
   );
+}
+
+function computeSessionCharge(
+  session: Session,
+  student: Student | undefined,
+  enrollments: Enrollment[]
+): number {
+  const hours = session.durationMinutes / 60;
+  if (session.rateMode === 'flat' && session.rateValue != null) {
+    return session.rateValue;
+  }
+  let hourly = 0;
+  if (session.rateMode === 'override' && session.rateValue != null) {
+    hourly = session.rateValue;
+  } else if (student) {
+    const enrollment = session.classId
+      ? enrollments.find(
+          (e) => e.studentId === student.id && e.classId === session.classId && e.status === 'active'
+        )
+      : undefined;
+    hourly = enrollment?.customRate ?? student.defaultRate ?? 0;
+  }
+  return hourly * hours;
 }
