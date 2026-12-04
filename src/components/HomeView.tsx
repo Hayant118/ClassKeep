@@ -5,7 +5,7 @@ import { Clock, AlertTriangle, ClipboardCheck, Sun, X, Calendar as CalendarIcon,
 import { toast } from 'sonner';
 import { useSessions } from '../hooks/useSessions';
 import { usePreferences } from '../hooks/usePreferences';
-import { formatMoney } from '../utils/billing';
+import { formatMoney, resolveSessionCharge } from '../utils/billing';
 import { useProposals } from '../hooks/useProposals';
 import { useReminders } from '../hooks/useReminders';
 import { useCurricula } from '../hooks/useCurricula';
@@ -18,7 +18,11 @@ import { CURATED_PALETTE, DEFAULT_COLOR, normalizeColor } from '../utils/colors'
 import { SessionSymbol } from '../utils/sessionSymbols';
 import { getNowInDisplayTz } from '../utils/timezone';
 import { isPreClassReminderStale } from '../utils/reminders';
-import { planStudentPrepaidAdjustment, applyStudentPrepaidAdjustment } from '../utils/prepaid';
+import {
+  planStudentPrepaidAdjustment,
+  applyStudentPrepaidAdjustment,
+  getPrepaidClassesRemaining,
+} from '../utils/prepaid';
 import { Button } from './Button';
 
 interface HomeViewProps {
@@ -250,6 +254,37 @@ function CurriculumProgressRow({ preview }: { preview: ProgressPreview }) {
         </span>
       </span>
     </button>
+  );
+}
+
+function PrepaidChip({
+  student,
+  enrollments,
+  currency,
+}: {
+  student: Student;
+  enrollments: Enrollment[];
+  currency: string;
+}) {
+  if (student.prepaidBalance == null) return null;
+
+  const remaining = getPrepaidClassesRemaining(student, enrollments);
+  const balance = formatMoney(student.prepaidBalance, currency);
+  const low = remaining != null && remaining <= 2;
+  const label = remaining == null ? `Prepaid ${balance}` : `${remaining} left · ${balance}`;
+
+  return (
+    <span
+      title={`Prepaid balance: ${balance}${remaining == null ? '' : ` · about ${remaining} classes left`}`}
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap ${
+        low
+          ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+      }`}
+    >
+      {low && <AlertTriangle className="w-3 h-3" />}
+      {label}
+    </span>
   );
 }
 
@@ -600,17 +635,21 @@ export function HomeView({ students, classes, enrollments, updateStudent, update
 
   const handleQuickStatus = async (session: Session, status: Session['status']) => {
     try {
-      // Student-level prepaid balance: deduct on completion, restore on revert.
-      // The prepaid_deducted flag is written together with the status so the
-      // local session row stays in sync; the balance write follows.
-      const adjustment = planStudentPrepaidAdjustment(session, students, status);
+      // Store the charge at the moment the class is marked as taught. This is
+      // what the prepaid ledger deducts, and it stays manually correctable.
+      const charge =
+        status === 'completed'
+          ? resolveSessionCharge(session, students, enrollments, classes)
+          : session.totalCharge ?? 0;
+      const adjustment = planStudentPrepaidAdjustment(session, students, status, charge);
       await updateSession(session.id, {
         status,
+        totalCharge: status === 'completed' ? charge : session.totalCharge,
         // The original-slot marker disappears once the lesson happens.
         ...(status === 'completed' ? { originalPlannedDate: null, originalPlannedTime: null } : {}),
         ...(adjustment ? { prepaidDeducted: adjustment.direction === 'deduct' } : {}),
       });
-      if (adjustment) await applyStudentPrepaidAdjustment(adjustment);
+      if (adjustment) await applyStudentPrepaidAdjustment(adjustment, updateStudent);
       await fetchSessions();
       dismissFromBanner(session.id);
       if (status === 'completed') {
@@ -641,12 +680,16 @@ export function HomeView({ students, classes, enrollments, updateStudent, update
     // Step 1: mark the session completed. This is the one write that must not
     // be lost, so nothing else runs until it succeeds.
     const target = sessions.find((s) => s.id === first.sessionId);
-    const adjustment = target
-      ? planStudentPrepaidAdjustment(target, students, 'completed')
-      : null;
+    const shouldComplete = target ? target.status !== 'completed' : false;
+    const charge = target ? resolveSessionCharge(target, students, enrollments, classes) : 0;
+    const adjustment =
+      target && shouldComplete
+        ? planStudentPrepaidAdjustment(target, students, 'completed', charge)
+        : null;
     try {
       await updateSession(first.sessionId, {
         status: 'completed',
+        ...(shouldComplete ? { totalCharge: charge } : {}),
         originalPlannedDate: null,
         originalPlannedTime: null,
         ...(adjustment ? { prepaidDeducted: true } : {}),
@@ -657,7 +700,7 @@ export function HomeView({ students, classes, enrollments, updateStudent, update
     }
 
     // Balance write is independent of the lesson-log writes below.
-    if (adjustment) await applyStudentPrepaidAdjustment(adjustment);
+    if (adjustment) await applyStudentPrepaidAdjustment(adjustment, updateStudent);
 
     // Step 2: all remaining writes are independent of each other — run them
     // in parallel to cut round trips on slow networks.
@@ -1055,6 +1098,20 @@ export function HomeView({ students, classes, enrollments, updateStudent, update
                   <p className="text-xs text-slate-500 dark:text-gray-400 truncate">
                     {getStudentNames(session, enrollments, students)}
                   </p>
+                  {session.studentId &&
+                    (() => {
+                      const prepaidStudent = students.find((s) => s.id === session.studentId);
+                      if (!prepaidStudent || prepaidStudent.prepaidBalance == null) return null;
+                      return (
+                        <div className="mt-1">
+                          <PrepaidChip
+                            student={prepaidStudent}
+                            enrollments={enrollments}
+                            currency={currency}
+                          />
+                        </div>
+                      );
+                    })()}
                   <span className={`inline-block mt-1.5 text-[10px] px-2 py-0.5 rounded-full capitalize ${
                     session.status === 'completed'
                       ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
@@ -1141,6 +1198,7 @@ export function HomeView({ students, classes, enrollments, updateStudent, update
                         style={{ backgroundColor: color }}
                       />
                       <span className={isSelected ? '' : 'line-through'}>{student.name}</span>
+                      <PrepaidChip student={student} enrollments={enrollments} currency={currency} />
                     </button>
                   );
                 })}
@@ -1188,6 +1246,7 @@ export function HomeView({ students, classes, enrollments, updateStudent, update
         classes={classes}
         sessions={sessions}
         enrollments={enrollments}
+        updateStudent={updateStudent}
         curricula={curricula}
         onSave={() => {}}
         onUpdate={handleUpdateSession}

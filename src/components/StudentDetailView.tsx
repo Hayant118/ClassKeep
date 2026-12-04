@@ -1328,6 +1328,7 @@ export function StudentDetailView() {
         classes={studentEnrollments.map((e) => getClass(e.classId)).filter(Boolean) as Class[]}
         sessions={sessions}
         enrollments={studentEnrollments}
+        updateStudent={updateStudent}
         onSave={handleSessionSave}
         onUpdate={handleSessionUpdate}
         onDelete={handleSessionDelete}

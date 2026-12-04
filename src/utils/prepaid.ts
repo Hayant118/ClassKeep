@@ -1,13 +1,53 @@
 // src/utils/prepaid.ts
 import { supabase } from '../lib/supabase';
 import { formatMoney } from './billing';
-import type { Session, Student } from '../types';
+import type { Enrollment, Session, Student } from '../types';
 
 export interface StudentPrepaidAdjustment {
   student: Student;
   direction: 'deduct' | 'restore';
   /** Signed amount to add to the student's prepaid balance. */
   delta: number;
+}
+
+type StudentBalanceWriter = (
+  id: string,
+  updates: { prepaidBalance?: number | null }
+) => Promise<unknown>;
+
+/** Hourly rate used for a 1-on-1 prepaid student, including active enrolment overrides. */
+export function getStudentHourlyRate(student: Student, enrollments: Enrollment[]): number {
+  const override = enrollments.find(
+    (e) => e.studentId === student.id && e.status === 'active' && e.customRate != null
+  )?.customRate;
+  return override ?? student.defaultRate ?? 0;
+}
+
+/** Estimated classes a tracked student's remaining balance covers. */
+export function getPrepaidClassesRemaining(student: Student, enrollments: Enrollment[]): number | null {
+  if (student.prepaidBalance == null) return null;
+  const rate = getStudentHourlyRate(student, enrollments);
+  if (rate <= 0) return null;
+  return Math.max(0, Math.floor(student.prepaidBalance / rate));
+}
+
+/**
+ * Plans the student-level balance correction when a completed session's charge
+ * is manually edited. Old minus new: reducing the charge restores the difference.
+ */
+export function planStudentPrepaidChargeCorrection(
+  session: Pick<Session, 'classId' | 'studentId' | 'prepaidDeducted'> | undefined,
+  students: Student[],
+  previousCharge: number | null | undefined,
+  nextCharge: number
+): StudentPrepaidAdjustment | null {
+  if (!session || session.classId || !session.studentId || !session.prepaidDeducted) return null;
+  const student = students.find((s) => s.id === session.studentId);
+  if (!student || student.prepaidBalance == null) return null;
+
+  const delta = Math.round(((previousCharge ?? 0) - nextCharge) * 100) / 100;
+  if (Math.abs(delta) < 0.005) return null;
+  return { student, direction: delta > 0 ? 'restore' : 'deduct', delta };
 }
 
 /**
@@ -51,18 +91,26 @@ export function planStudentPrepaidAdjustment(
   return { student, direction: 'restore', delta: session.totalCharge };
 }
 
-/** Applies a planned adjustment to ck_students. */
-export async function applyStudentPrepaidAdjustment(adj: StudentPrepaidAdjustment): Promise<void> {
-  const nextBalance = (adj.student.prepaidBalance ?? 0) + adj.delta;
-  const { error } = await supabase
-    .from('ck_students')
-    .update({ prepaid_balance: nextBalance })
-    .eq('id', adj.student.id);
+/** Applies a planned adjustment to ck_students and keeps the UI copy in sync. */
+export async function applyStudentPrepaidAdjustment(
+  adj: StudentPrepaidAdjustment,
+  updateStudent?: StudentBalanceWriter
+): Promise<void> {
+  const nextBalance = Math.round(((adj.student.prepaidBalance ?? 0) + adj.delta) * 100) / 100;
 
-  if (error) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to update student prepaid balance', error);
-    return;
+  if (updateStudent) {
+    await updateStudent(adj.student.id, { prepaidBalance: nextBalance });
+  } else {
+    const { error } = await supabase
+      .from('ck_students')
+      .update({ prepaid_balance: nextBalance })
+      .eq('id', adj.student.id);
+
+    if (error) {
+      // eslint-disable-next-line no-console
+      console.error('Failed to update student prepaid balance', error);
+      return;
+    }
   }
 
   await syncStudentLowBalanceReminder(adj.student, nextBalance);

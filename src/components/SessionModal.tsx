@@ -3,7 +3,11 @@ import { toast } from 'sonner';
 import { TriangleAlert } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { sessionsOverlap } from '../utils/calendar';
-import { planStudentPrepaidAdjustment, applyStudentPrepaidAdjustment } from '../utils/prepaid';
+import {
+  planStudentPrepaidAdjustment,
+  applyStudentPrepaidAdjustment,
+  planStudentPrepaidChargeCorrection,
+} from '../utils/prepaid';
 import { findEventForDate, getEventTypeLabel } from '../utils/events';
 import type { Session, Student, Class, Enrollment, Guest, CalendarEvent, Curriculum } from '../types';
 import { Button } from './Button';
@@ -43,6 +47,7 @@ interface SessionModalProps {
   events?: CalendarEvent[];
   enrollments?: Enrollment[];
   guests?: Guest[];
+  updateStudent?: (id: string, updates: Partial<Student>) => Promise<unknown>;
   isDraft?: boolean;
   curricula?: Curriculum[];
   onLogProgress?: (payloads: ProgressLogPayload[]) => Promise<void>;
@@ -172,6 +177,7 @@ export function SessionModal({
   events,
   enrollments = [],
   guests = [],
+  updateStudent,
   isDraft = false,
   curricula = [],
   onLogProgress,
@@ -530,6 +536,13 @@ export function SessionModal({
           const delta = (session?.totalCharge ?? 0) - charge;
           if (Math.abs(delta) > 0.0001) {
             await syncPrepaidBalance(classId || undefined, delta, enrollments);
+            const correction = planStudentPrepaidChargeCorrection(
+              session,
+              students,
+              session?.totalCharge,
+              charge
+            );
+            if (correction) await applyStudentPrepaidAdjustment(correction, updateStudent);
           }
         } else if (!wasCompleted && nowCompleted) {
           await decrementPrepaidBalance(classId || undefined, charge, enrollments);
@@ -537,7 +550,7 @@ export function SessionModal({
           await syncPrepaidBalance(classId || undefined, -(session?.totalCharge ?? 0), enrollments);
         }
 
-        if (prepaidAdjustment) await applyStudentPrepaidAdjustment(prepaidAdjustment);
+        if (prepaidAdjustment) await applyStudentPrepaidAdjustment(prepaidAdjustment, updateStudent);
       }
 
       onClose();

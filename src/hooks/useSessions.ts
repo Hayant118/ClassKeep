@@ -156,7 +156,8 @@ function computeAutoCompleteCharge(
 export async function checkAndAutoCompleteSessions(
   sessions: Session[],
   enrollments: Enrollment[],
-  students: Student[]
+  students: Student[],
+  updateStudent?: (id: string, updates: { prepaidBalance?: number | null }) => Promise<unknown>
 ): Promise<number> {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return 0;
@@ -164,7 +165,7 @@ export async function checkAndAutoCompleteSessions(
   const now = new Date();
   const sessionsToComplete: Session[] = [];
   const enrollmentBalanceUpdates = new Map<string, number>();
-  const studentBalanceChanges: { student: Student; balance: number }[] = [];
+  const studentBalanceChanges = new Map<string, { student: Student; balance: number }>();
   const prepaidDeductedIds = new Set<string>();
 
   for (const session of sessions) {
@@ -188,9 +189,13 @@ export async function checkAndAutoCompleteSessions(
     } else {
       const adjustment = planStudentPrepaidAdjustment(session, students, 'completed', charge);
       if (adjustment) {
-        studentBalanceChanges.push({
+        const currentBalance =
+          studentBalanceChanges.get(adjustment.student.id)?.balance ??
+          adjustment.student.prepaidBalance ??
+          0;
+        studentBalanceChanges.set(adjustment.student.id, {
           student: adjustment.student,
-          balance: (adjustment.student.prepaidBalance ?? 0) + adjustment.delta,
+          balance: currentBalance + adjustment.delta,
         });
         prepaidDeductedIds.add(session.id);
       }
@@ -224,17 +229,17 @@ export async function checkAndAutoCompleteSessions(
     if (enrollmentError) throw new Error(enrollmentError.message);
   }
 
-  if (studentBalanceChanges.length > 0) {
-    const studentRows = studentBalanceChanges.map(({ student, balance }) => ({
-      id: student.id,
-      prepaid_balance: balance,
-    }));
-    const { error: studentError } = await supabase
-      .from('ck_students')
-      .upsert(studentRows, { onConflict: 'id' });
-    if (studentError) throw new Error(studentError.message);
-
-    for (const { student, balance } of studentBalanceChanges) {
+  if (studentBalanceChanges.size > 0) {
+    for (const { student, balance } of studentBalanceChanges.values()) {
+      if (updateStudent) {
+        await updateStudent(student.id, { prepaidBalance: balance });
+      } else {
+        const { error: studentError } = await supabase
+          .from('ck_students')
+          .update({ prepaid_balance: balance })
+          .eq('id', student.id);
+        if (studentError) throw new Error(studentError.message);
+      }
       await syncStudentLowBalanceReminder(student, balance);
     }
   }

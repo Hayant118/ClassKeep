@@ -30,11 +30,12 @@ interface CalendarProps {
   students: Student[];
   classes: Class[];
   enrollments?: Enrollment[];
+  updateStudent?: (id: string, updates: Partial<Student>) => Promise<unknown>;
   /** @deprecated Student-first model: no longer used. Safe to remove from callers. */
   onResolveClassForStudent?: (studentId: string) => Promise<string>;
 }
 
-export function Calendar({ students, classes, enrollments = [] }: CalendarProps) {
+export function Calendar({ students, classes, enrollments = [], updateStudent }: CalendarProps) {
   const displayTimezone = getDisplayTimezone();
   const { preferences, loading: prefsLoading, setPreferences } = usePreferences();
   const { sessions, loading, error, fetchSessions, addSession, updateSession, deleteSession } = useSessions();
@@ -637,6 +638,7 @@ export function Calendar({ students, classes, enrollments = [] }: CalendarProps)
         sessions={sessions}
         events={events}
         enrollments={enrollments}
+        updateStudent={updateStudent}
         onSave={handleSaveSession}
         onUpdate={handleUpdateSession}
         onDelete={handleDeleteSession}

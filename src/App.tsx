@@ -351,7 +351,12 @@ function AppContent() {
 
     const runAutoComplete = async () => {
       try {
-        const count = await checkAndAutoCompleteSessions(sessions, enrollments, students);
+        const count = await checkAndAutoCompleteSessions(
+          sessions,
+          enrollments,
+          students,
+          updateStudent
+        );
         if (count > 0) {
           toast.success(`${count} sessions completed`, {
             action: {
@@ -361,6 +366,7 @@ function AppContent() {
           });
           await fetchSessions();
           await fetchEnrollments();
+          await fetchStudents();
         }
       } catch (err) {
         console.error('[ClassKeep] Auto-complete failed', err);
@@ -381,6 +387,8 @@ function AppContent() {
     students,
     fetchSessions,
     fetchEnrollments,
+    fetchStudents,
+    updateStudent,
     navigate,
   ]);
 
@@ -428,6 +436,7 @@ function AppContent() {
                   students={students}
                   classes={classes}
                   enrollments={enrollments}
+                  updateStudent={updateStudent}
                   onResolveClassForStudent={resolveClassForStudent}
                 />
               )
