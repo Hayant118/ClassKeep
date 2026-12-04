@@ -284,6 +284,7 @@ export function StudentsView() {
   const [filter, setFilter] = useState<StudentFilter>('all');
   const [sort, setSort] = useState<StudentSort>('name');
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
+  const [isClassModalOpen, setIsClassModalOpen] = useState(false);
 
   // Student form state
   const [name, setName] = useState('');
@@ -300,6 +301,7 @@ export function StudentsView() {
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const classInputRef = useRef<HTMLInputElement>(null);
+  const classModalInputRef = useRef<HTMLInputElement>(null);
 
   // Group class form state
   const [className, setClassName] = useState('');
@@ -359,14 +361,21 @@ export function StudentsView() {
     setTimeout(() => nameInputRef.current?.focus(), 50);
   };
 
+  const resetClassForm = () => {
+    setClassName('');
+    setClassCapacity('6');
+    setClassFee('');
+  };
+
+  const closeClassModal = () => {
+    resetClassForm();
+    setIsClassModalOpen(false);
+  };
+
   const openAddClass = () => {
-    setActiveTab('groups');
-    setCollapsed((prev) => {
-      const next = { ...prev, groupClasses: false };
-      writeCollapsedState(next);
-      return next;
-    });
-    setTimeout(() => classInputRef.current?.focus(), 50);
+    resetClassForm();
+    setIsClassModalOpen(true);
+    setTimeout(() => classModalInputRef.current?.focus(), 50);
   };
 
   const handlePrepaidTrackingChange = (checked: boolean) => {
@@ -471,9 +480,14 @@ export function StudentsView() {
         textbook: '',
         currentUnit: '',
       });
-      setClassName('');
-      setClassCapacity('6');
-      setClassFee('');
+      resetClassForm();
+      setIsClassModalOpen(false);
+      setActiveTab('groups');
+      setCollapsed((prev) => {
+        const next = { ...prev, groupClasses: false };
+        writeCollapsedState(next);
+        return next;
+      });
       toast.success('Group class created');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create class');
@@ -1460,6 +1474,61 @@ export function StudentsView() {
                 </button>
               </div>
             )}
+          </form>
+        </Modal>
+      )}
+
+      {/* Create group class modal */}
+      {isClassModalOpen && (
+        <Modal title={t.createClass} onClose={closeClassModal}>
+          <form onSubmit={handleCreateClass} className="space-y-5">
+            <p className="text-xs text-slate-500 dark:text-gray-400">{t.groupHint}</p>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">{t.className}</label>
+              <input
+                ref={classModalInputRef}
+                type="text"
+                value={className}
+                onChange={(e) => setClassName(e.target.value)}
+                placeholder={t.className}
+                className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">{t.capacity}</label>
+                <input
+                  type="number"
+                  min={2}
+                  value={classCapacity}
+                  onChange={(e) => setClassCapacity(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">{t.fee}</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={classFee}
+                  onChange={(e) => setClassFee(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={closeClassModal}>
+                {t.cancel}
+              </Button>
+              <Button type="submit" variant="primary">
+                {t.createClass}
+              </Button>
+            </div>
           </form>
         </Modal>
       )}
