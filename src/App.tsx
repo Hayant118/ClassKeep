@@ -202,7 +202,13 @@ function AppContent() {
   const { students, loading: studentsLoading, fetchStudents, updateStudent } = useStudents();
   const { classes, loading: classesLoading, fetchClasses, addClass, updateClass } = useClasses();
   const { enrollments, loading: enrollmentsLoading, fetchEnrollments, addEnrollment } = useEnrollments();
-  const { sessions, loading: sessionsLoading, fetchSessions } = useSessions();
+  const {
+    sessions,
+    loading: sessionsLoading,
+    fetchSessions,
+    updateSession,
+    deleteSession,
+  } = useSessions();
   const { fetchReminders, reminders } = useReminders();
   const { settings, loading: settingsLoading } = useReminderSettings();
 
@@ -419,8 +425,13 @@ function AppContent() {
                 students={students}
                 classes={classes}
                 enrollments={enrollments}
+                sessions={sessions}
+                sessionsLoading={sessionsLoading}
                 updateStudent={updateStudent}
                 updateClass={updateClass}
+                updateSession={updateSession}
+                deleteSession={deleteSession}
+                fetchSessions={fetchSessions}
               />
             }
           />
