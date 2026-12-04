@@ -446,7 +446,10 @@ function AppContent() {
           <Route path="/proposals/:proposalId" element={<ProposalEditor />} />
           <Route path="/review" element={<ReviewView students={students} classes={classes} enrollments={enrollments} />} />
           <Route path="/billing" element={<BillingView classes={classes} students={students} />} />
-          <Route path="/courseware" element={<CoursewareView />} />
+          <Route
+            path="/courseware"
+            element={<CoursewareView sessions={sessions} />}
+          />
           <Route path="/settings" element={<SettingsView />} />
           <Route path="/reminders" element={<RemindersView />} />
           <Route path="*" element={<Navigate to="/" replace />} />
