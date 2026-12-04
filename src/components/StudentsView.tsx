@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { useStudents } from '../hooks/useStudents';
 import { useSessions } from '../hooks/useSessions';
 import { useClasses } from '../hooks/useClasses';
@@ -11,6 +11,11 @@ import { useEnrollments } from '../hooks/useEnrollments';
 import type { Student, Class } from '../types';
 import { DEFAULT_TIMEZONE, formatDateKeyInTz, getNowInDisplayTz } from '../utils/timezone';
 import { CURATED_PALETTE, normalizeColor } from '../utils/colors';
+import {
+  getPrepaidClassesRemaining,
+  getStudentHourlyRate,
+} from '../utils/prepaid';
+import { Button } from './Button';
 
 const COMMON_TIMEZONES = [
   'Asia/Shanghai',
@@ -63,13 +68,216 @@ function writeCollapsedState(state: CollapsedState) {
   }
 }
 
+const LABELS = {
+  en: {
+    students: 'Students',
+    student: 'student',
+    newStudent: 'New student',
+    search: 'Search name, contact, family, class, notes…',
+    all: 'All',
+    oneOnOne: '1-on-1',
+    prepaid: 'Prepaid',
+    groupOnly: 'Group only',
+    needsAttention: 'Needs attention',
+    sort: 'Sort',
+    sortName: 'Name A–Z',
+    sortNewest: 'Newest',
+    sortRate: 'Highest rate',
+    sortBalance: 'Lowest balance',
+    tabStudents: 'Students',
+    tabGroups: 'Group classes',
+    addStudent: 'Add Student',
+    editStudent: 'Edit Student',
+    close: 'Close',
+    cancel: 'Cancel',
+    saveChanges: 'Save Changes',
+    name: 'Name',
+    notes: 'Notes',
+    contact: 'Contact',
+    defaultRate: 'Default hourly rate',
+    oneOnOneHint: '(1-on-1)',
+    timezone: 'Timezone',
+    color: 'Color',
+    manualOverride: '(manual override)',
+    autoAssign: 'Auto',
+    leaveAuto: 'Leave blank to auto-assign a color.',
+    familyGroup: 'Family Group',
+    familyHint: 'Siblings in the same group get shades of the same hue.',
+    trackProgress: 'Track curriculum progress',
+    prepaidTracking: 'Prepaid balance tracking',
+    lowThreshold: 'Low-balance alert threshold',
+    blankGlobal: '(blank = use global default)',
+    useGlobal: 'Use global default',
+    deleteFuture: 'Delete future sessions',
+    deleteStudent: 'Delete student',
+    confirmDeleteStudent: 'Delete this student?',
+    noUpcoming: 'No upcoming sessions',
+    confirmDelete: 'Confirm — delete',
+    session: 'session',
+    sessions: 'sessions',
+    groupClasses: 'Group Classes',
+    groupHint: '1-on-1 lessons need no class — schedule students directly on the calendar.',
+    createClass: 'Create Class',
+    className: 'Class name (e.g., Saturday IELTS group)',
+    capacity: 'Capacity',
+    fee: 'Fee/hr (optional)',
+    noClasses: 'No group classes yet. Create one above, or schedule students directly on the calendar for 1-on-1 lessons.',
+    group: 'Group',
+    studentsCount: 'students',
+    classRate: '/hr class rate',
+    edit: 'Edit',
+    delete: 'Delete',
+    enrolledStudents: 'Enrolled students',
+    addExisting: 'Add existing student…',
+    add: 'Add',
+    newStudentName: 'New student name — create & add',
+    createAndAdd: 'Create & add',
+    noStudents: 'No students yet. Add one above.',
+    emptySearch: 'No students match your search.',
+    individualRate: '1-on-1 rate',
+    hr: '/hr',
+    classesLeft: 'classes left',
+    next: 'Next',
+    view: 'View',
+    ungrouped: 'Ungrouped',
+    of: 'of',
+  },
+  zh: {
+    students: '学生',
+    student: '学生',
+    newStudent: '新增学生',
+    search: '搜索姓名、联系方式、家庭、班级、备注…',
+    all: '全部',
+    oneOnOne: '一对一',
+    prepaid: '预付',
+    groupOnly: '仅班级',
+    needsAttention: '需要关注',
+    sort: '排序',
+    sortName: '姓名 A–Z',
+    sortNewest: '最新添加',
+    sortRate: '费率最高',
+    sortBalance: '余额最低',
+    tabStudents: '学生',
+    tabGroups: '班级',
+    addStudent: '添加学生',
+    editStudent: '编辑学生',
+    close: '关闭',
+    cancel: '取消',
+    saveChanges: '保存更改',
+    name: '姓名',
+    notes: '备注',
+    contact: '联系方式',
+    defaultRate: '默认课时费',
+    oneOnOneHint: '（一对一）',
+    timezone: '时区',
+    color: '颜色',
+    manualOverride: '（手动设置）',
+    autoAssign: '自动',
+    leaveAuto: '留空则自动分配颜色。',
+    familyGroup: '家庭组',
+    familyHint: '同一家庭的兄弟姐妹会使用同色系。',
+    trackProgress: '记录课程进度',
+    prepaidTracking: '预付余额记录',
+    lowThreshold: '低余额提醒阈值',
+    blankGlobal: '（留空则使用全局默认值）',
+    useGlobal: '使用全局默认值',
+    deleteFuture: '删除未来课程',
+    deleteStudent: '删除学生',
+    confirmDeleteStudent: '确定删除该学生？',
+    noUpcoming: '暂无未来课程',
+    confirmDelete: '确认删除',
+    session: '节课',
+    sessions: '节课',
+    groupClasses: '班级管理',
+    groupHint: '一对一课程无需建立班级，可直接在此日程安排学生。',
+    createClass: '创建班级',
+    className: '班级名称（例如：周六雅思班）',
+    capacity: '人数上限',
+    fee: '课时费（可选）',
+    noClasses: '暂无班级。可在上方创建，或直接在此日程安排一对一课程。',
+    group: '班级',
+    studentsCount: '名学生',
+    classRate: '/小时 班级费率',
+    edit: '编辑',
+    delete: '删除',
+    enrolledStudents: '已加入学生',
+    addExisting: '添加已有学生…',
+    add: '添加',
+    newStudentName: '输入新学生姓名 — 创建并加入',
+    createAndAdd: '创建并加入',
+    noStudents: '暂无学生。请在上方添加。',
+    emptySearch: '没有匹配的学生。',
+    individualRate: '一对一费率',
+    hr: '/小时',
+    classesLeft: '节课剩余',
+    next: '下次',
+    view: '查看',
+    ungrouped: '未分组',
+    of: '/',
+  },
+};
+
+function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white dark:bg-gray-800 shadow-xl border border-slate-200 dark:border-gray-700">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-gray-700"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+type StudentFilter = 'all' | 'oneOnOne' | 'prepaid' | 'groupOnly' | 'needsAttention';
+type StudentSort = 'name' | 'newest' | 'rate' | 'balance';
+
 export function StudentsView() {
   const navigate = useNavigate();
-  const { students, loading: studentsLoading, error: studentsError, addStudent, updateStudent, deleteStudent, fetchStudents } = useStudents();
+  const {
+    students,
+    loading: studentsLoading,
+    error: studentsError,
+    addStudent,
+    updateStudent,
+    deleteStudent,
+    fetchStudents,
+  } = useStudents();
   const { classes, loading: classesLoading, addClass, updateClass, deleteClass } = useClasses();
   const { preferences } = usePreferences();
+  const locale = preferences.language;
+  const t = LABELS[locale];
   const currency = preferences.currency || '¥';
   const { enrollments, addEnrollment, deleteEnrollment } = useEnrollments();
+  const { sessions, deleteFutureSessions, fetchSessions } = useSessions();
+
+  const [activeTab, setActiveTab] = useState<'students' | 'groups'>('students');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<StudentFilter>('all');
+  const [sort, setSort] = useState<StudentSort>('name');
+  const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
 
   // Student form state
   const [name, setName] = useState('');
@@ -84,24 +292,19 @@ export function StudentsView() {
   const [prepaidThreshold, setPrepaidThreshold] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const formRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  // Group class form state (student-first model: classes are GROUPS only)
+  // Group class form state
   const [className, setClassName] = useState('');
   const [classCapacity, setClassCapacity] = useState('6');
   const [classFee, setClassFee] = useState('');
-
   const [editingClassId, setEditingClassId] = useState<string | null>(null);
   const [editClassName, setEditClassName] = useState('');
   const [editClassCapacity, setEditClassCapacity] = useState('6');
   const [editClassFee, setEditClassFee] = useState('');
 
-  // Per-class inline add-student state
   const [enrollPickByClass, setEnrollPickByClass] = useState<Record<string, string>>({});
   const [quickNameByClass, setQuickNameByClass] = useState<Record<string, string>>({});
-
-  // Collapsible sections (persisted in localStorage; default = expanded)
   const [collapsed, setCollapsed] = useState<CollapsedState>(readCollapsedState);
 
   const toggleGroupClasses = () => {
@@ -138,8 +341,17 @@ export function StudentsView() {
     setEditingId(null);
   };
 
-  // Disabling tracking wipes the stored balance, so require an explicit
-  // two-step confirm before letting the toggle flip off.
+  const closeStudentModal = () => {
+    resetStudentForm();
+    setIsStudentModalOpen(false);
+  };
+
+  const openAddStudent = () => {
+    resetStudentForm();
+    setIsStudentModalOpen(true);
+    setTimeout(() => nameInputRef.current?.focus(), 50);
+  };
+
   const handlePrepaidTrackingChange = (checked: boolean) => {
     if (!checked) {
       if (!confirm('Stop tracking the prepaid balance for this student?')) return;
@@ -169,8 +381,6 @@ export function StudentsView() {
 
       const existing = editingId ? students.find((s) => s.id === editingId) : undefined;
       if (prepaidTracked) {
-        // Enabling tracking starts at ¥0; students already tracked keep their
-        // current balance across unrelated edits.
         if (!existing || existing.prepaidBalance == null) {
           updates.prepaidBalance = 0;
         }
@@ -193,7 +403,7 @@ export function StudentsView() {
         toast.success('Student added');
       }
       await fetchStudents();
-      resetStudentForm();
+      closeStudentModal();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to save student');
     }
@@ -212,15 +422,16 @@ export function StudentsView() {
     setPrepaidTracked(student.prepaidBalance != null);
     setPrepaidThreshold(student.prepaidThreshold != null ? String(student.prepaidThreshold) : '');
     setDeleteFutureArmed(false);
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => nameInputRef.current?.focus(), 300);
+    setIsStudentModalOpen(true);
+    setTimeout(() => nameInputRef.current?.focus(), 50);
   };
 
   const handleDeleteStudent = async (id: string) => {
-    if (!confirm('Delete this student?')) return;
+    if (!confirm(t.confirmDeleteStudent)) return;
     try {
       await deleteStudent(id);
       toast.success('Student deleted');
+      closeStudentModal();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to delete student');
     }
@@ -283,8 +494,10 @@ export function StudentsView() {
   };
 
   const getClassStudents = (classId: string) => {
-    const classEnrollments = enrollments.filter(e => e.classId === classId);
-    return classEnrollments.map(e => students.find(s => s.id === e.studentId)).filter(Boolean) as Student[];
+    const classEnrollments = enrollments.filter((e) => e.classId === classId);
+    return classEnrollments
+      .map((e) => students.find((s) => s.id === e.studentId))
+      .filter(Boolean) as Student[];
   };
 
   const handleEnrollExisting = async (cls: Class) => {
@@ -293,7 +506,6 @@ export function StudentsView() {
       toast.error('Select a student to add');
       return;
     }
-
     const alreadyEnrolled = enrollments.some(
       (e) => e.classId === cls.id && e.studentId === studentId
     );
@@ -301,7 +513,6 @@ export function StudentsView() {
       toast.error('This student is already in that class');
       return;
     }
-
     try {
       await addEnrollment({
         studentId,
@@ -326,7 +537,6 @@ export function StudentsView() {
       toast.error('Enter a name for the new student');
       return;
     }
-
     try {
       const newStudent = await addStudent({
         name: quickName,
@@ -348,7 +558,6 @@ export function StudentsView() {
         prepaidBalance: 0,
         status: 'active',
       });
-
       setQuickNameByClass((prev) => ({ ...prev, [cls.id]: '' }));
       toast.success(`${quickName} created and added to ${cls.name}`);
     } catch (err) {
@@ -357,7 +566,7 @@ export function StudentsView() {
   };
 
   const handleRemoveEnrollment = async (classId: string, studentId: string) => {
-    const en = enrollments.find(e => e.classId === classId && e.studentId === studentId);
+    const en = enrollments.find((e) => e.classId === classId && e.studentId === studentId);
     if (!en) return;
     try {
       await deleteEnrollment(en.id);
@@ -367,9 +576,8 @@ export function StudentsView() {
     }
   };
 
-  const getStudentEnrollments = (studentId: string) => {
-    return enrollments.filter(e => e.studentId === studentId);
-  };
+  const getStudentEnrollments = (studentId: string) =>
+    enrollments.filter((e) => e.studentId === studentId);
 
   const handlePromoteToOneOnOne = async (student: Student) => {
     try {
@@ -380,15 +588,12 @@ export function StudentsView() {
     }
   };
 
-  // Batch-delete upcoming sessions: two-tap confirm, live count, pending guard.
-  const { sessions, deleteFutureSessions, fetchSessions } = useSessions();
   const [deleteFutureArmed, setDeleteFutureArmed] = useState(false);
   const [deleteFuturePending, setDeleteFuturePending] = useState(false);
   const [deleteClassFutureArmed, setDeleteClassFutureArmed] = useState(false);
   const [deleteClassFuturePending, setDeleteClassFuturePending] = useState(false);
 
   const todayKey = formatDateKeyInTz(getNowInDisplayTz().toISOString(), DEFAULT_TIMEZONE);
-
   const isUpcoming = (s: { status: string; plannedDate: string }) =>
     s.status === 'scheduled' && s.plannedDate >= todayKey;
 
@@ -406,7 +611,7 @@ export function StudentsView() {
     setDeleteFuturePending(true);
     try {
       const deleted = await deleteFutureSessions({ studentId: editingStudent.id });
-      toast.success(`Deleted ${deleted} upcoming session${deleted === 1 ? '' : 's'}`);
+      toast.success(`Deleted ${deleted} upcoming ${deleted === 1 ? t.session : t.sessions}`);
       setDeleteFutureArmed(false);
       await fetchSessions();
     } catch (err) {
@@ -425,7 +630,7 @@ export function StudentsView() {
     setDeleteClassFuturePending(true);
     try {
       const deleted = await deleteFutureSessions({ classId: cls.id });
-      toast.success(`Deleted ${deleted} upcoming session${deleted === 1 ? '' : 's'} of ${cls.name}`);
+      toast.success(`Deleted ${deleted} upcoming ${deleted === 1 ? t.session : t.sessions} of ${cls.name}`);
       setDeleteClassFutureArmed(false);
       await fetchSessions();
     } catch (err) {
@@ -435,44 +640,102 @@ export function StudentsView() {
     }
   };
 
-  // 1-on-1 Students tab hides group-only students (they live in Group Rosters).
   const oneOnOneStudents = useMemo(
     () => students.filter((s) => !s.isGroupOnly),
     [students]
   );
 
+  const groupOnlyStudents = useMemo(
+    () => students.filter((s) => s.isGroupOnly),
+    [students]
+  );
+
+  const needsAttention = (student: Student) => {
+    if (student.prepaidBalance == null) return false;
+    const threshold = student.prepaidThreshold ?? preferences.lowBalanceThreshold ?? 300;
+    const remaining = getPrepaidClassesRemaining(student, enrollments);
+    return student.prepaidBalance <= threshold || (remaining != null && remaining <= 2);
+  };
+
+  const filteredStudents = useMemo(() => {
+    let base =
+      filter === 'groupOnly'
+        ? groupOnlyStudents
+        : filter === 'all'
+        ? oneOnOneStudents
+        : oneOnOneStudents;
+
+    if (filter === 'prepaid') base = base.filter((s) => s.prepaidBalance != null);
+    if (filter === 'needsAttention') base = base.filter(needsAttention);
+
+    const q = search.trim().toLowerCase();
+    if (q) {
+      base = base.filter((student) => {
+        const classNames = getStudentEnrollments(student.id)
+          .map((en) => classes.find((c) => c.id === en.classId)?.name ?? '')
+          .join(' ');
+        return [student.name, student.contact, student.familyGroup ?? '', student.notes, classNames]
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      });
+    }
+
+    const sorted = [...base];
+    if (sort === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === 'newest') sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    if (sort === 'rate') sorted.sort((a, b) => b.defaultRate - a.defaultRate);
+    if (sort === 'balance') {
+      sorted.sort((a, b) => {
+        const av = a.prepaidBalance ?? Number.POSITIVE_INFINITY;
+        const bv = b.prepaidBalance ?? Number.POSITIVE_INFINITY;
+        return av - bv;
+      });
+    }
+    return sorted;
+  }, [oneOnOneStudents, groupOnlyStudents, filter, search, sort, enrollments, classes, preferences.lowBalanceThreshold]);
+
   const groupedStudents = useMemo(() => {
     const groups = new Map<string, Student[]>();
-    for (const student of oneOnOneStudents) {
-      const group = student.familyGroup?.trim() || 'Ungrouped';
+    for (const student of filteredStudents) {
+      const group = student.familyGroup?.trim() || t.ungrouped;
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group)!.push(student);
     }
-    for (const list of groups.values()) {
-      list.sort((a, b) => a.name.localeCompare(b.name));
-    }
+    for (const list of groups.values()) list.sort((a, b) => a.name.localeCompare(b.name));
     return Array.from(groups.entries()).sort(([a], [b]) => {
-      if (a === 'Ungrouped') return 1;
-      if (b === 'Ungrouped') return -1;
+      if (a === t.ungrouped) return 1;
+      if (b === t.ungrouped) return -1;
       return a.localeCompare(b);
     });
-  }, [oneOnOneStudents]);
+  }, [filteredStudents, t.ungrouped]);
 
   const familyGroupOptions = useMemo(() => {
     const groups = new Set<string>();
     for (const student of students) {
-      if (student.familyGroup?.trim()) {
-        groups.add(student.familyGroup.trim());
-      }
+      if (student.familyGroup?.trim()) groups.add(student.familyGroup.trim());
     }
     return Array.from(groups).sort();
   }, [students]);
 
-  // Student-first model: only GROUP classes are shown/managed here.
   const groupClasses = useMemo(
-    () => classes.filter((c) => c.type === 'group'),
+    () => classes.filter((c) => c.type === 'group').sort((a, b) => a.name.localeCompare(b.name)),
     [classes]
   );
+
+  const getNextSession = (student: Student) =>
+    sessions
+      .filter((s) => {
+        const classIds = new Set(getStudentEnrollments(student.id).map((e) => e.classId));
+        return (
+          (s.studentId === student.id || classIds.has(s.classId ?? '')) &&
+          s.status === 'scheduled' &&
+          s.plannedDate >= todayKey
+        );
+      })
+      .sort((a, b) =>
+        a.plannedDate.localeCompare(b.plannedDate) || a.plannedTime.localeCompare(b.plannedTime)
+      )[0];
 
   if (studentsLoading || classesLoading) {
     return (
@@ -491,171 +754,584 @@ export function StudentsView() {
   }
 
   return (
-    <div className="space-y-8">
-      {/* Student Form */}
-      <div ref={formRef} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6 scroll-mt-4">
-        <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">
-          {editingId ? 'Edit Student' : 'Add Student'}
-        </h2>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900 dark:text-white">{t.students}</h1>
+          <p className="text-sm text-slate-500 dark:text-gray-400 mt-0.5">
+            {students.length} {students.length === 1 ? t.student : t.studentsCount}
+          </p>
+        </div>
+        <Button variant="primary" onClick={openAddStudent} className="inline-flex items-center gap-2">
+          <Plus className="w-4 h-4" />
+          {t.newStudent}
+        </Button>
+      </div>
 
-        <form onSubmit={handleStudentSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-1">Name</label>
-              <input
-                ref={nameInputRef}
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Student name"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-1">Contact</label>
-              <input
-                type="text"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                placeholder="Phone or email"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              />
-            </div>
+      {/* Search + filters */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700 p-4 shadow-sm space-y-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t.search}
+            className="w-full pl-9 pr-3 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-sm py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              ['all', t.all],
+              ['oneOnOne', t.oneOnOne],
+              ['prepaid', t.prepaid],
+              ['groupOnly', t.groupOnly],
+              ['needsAttention', t.needsAttention],
+            ] as [StudentFilter, string][]
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setFilter(key)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                filter === key
+                  ? 'bg-[var(--accent)] text-white border-transparent'
+                  : 'bg-white dark:bg-gray-900 text-slate-600 dark:text-gray-300 border-slate-200 dark:border-gray-600'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+          <div className="ml-auto flex items-center gap-2">
+            <span className="text-xs text-slate-500 dark:text-gray-400">{t.sort}</span>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as StudentSort)}
+              className="rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-xs py-1.5 px-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="name">{t.sortName}</option>
+              <option value="newest">{t.sortNewest}</option>
+              <option value="rate">{t.sortRate}</option>
+              <option value="balance">{t.sortBalance}</option>
+            </select>
           </div>
+        </div>
+      </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-1">
-                Default hourly rate <span className="text-xs font-normal text-slate-500 dark:text-gray-500">(1-on-1)</span>
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={defaultRate}
-                onChange={(e) => setDefaultRate(e.target.value)}
-                placeholder="0.00"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              />
-            </div>
+      {/* Tabs */}
+      <div className="flex gap-2 border-b border-slate-200 dark:border-gray-700">
+        <button
+          type="button"
+          onClick={() => setActiveTab('students')}
+          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'students'
+              ? 'border-[var(--accent)] text-[var(--accent)]'
+              : 'border-transparent text-slate-500 dark:text-gray-400'
+          }`}
+        >
+          {t.tabStudents}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('groups')}
+          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'groups'
+              ? 'border-[var(--accent)] text-[var(--accent)]'
+              : 'border-transparent text-slate-500 dark:text-gray-400'
+          }`}
+        >
+          {t.tabGroups}
+        </button>
+      </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-1">Timezone</label>
-              <select
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              >
-                {COMMON_TIMEZONES.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {activeTab === 'students' ? (
+        filteredStudents.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-6 py-12 text-center text-sm text-slate-500 dark:text-gray-400">
+            {search ? t.emptySearch : t.noStudents}
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-1">
-                Color <span className="text-xs font-normal text-slate-500 dark:text-gray-500">(manual override)</span>
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setColor('')}
-                  className={`w-7 h-7 rounded-full border flex items-center justify-center text-[10px] font-medium text-slate-500 dark:text-gray-500 ${
-                    !color ? 'border-slate-900 ring-2 ring-offset-1 ring-slate-400' : 'border-slate-200 dark:border-gray-600 bg-white dark:bg-gray-800'
-                  }`}
-                  title="Auto-assign"
-                  aria-label="Auto-assign color"
+        ) : (
+          <div className="space-y-4">
+            {groupedStudents.map(([group, groupStudents]) => {
+              const familyColor = groupStudents.find((s) => s.color)?.color || '#94a3b8';
+              const isUngrouped = group === t.ungrouped;
+              const isCollapsed = !isUngrouped && !!collapsed.families[group];
+              return (
+                <div
+                  key={group}
+                  className="rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 overflow-hidden"
                 >
-                  A
-                </button>
-                {CURATED_PALETTE.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={`w-7 h-7 rounded-full border ${
-                      color === c ? 'border-slate-900 ring-2 ring-offset-1 ring-slate-400' : 'border-slate-200'
-                    }`}
-                    style={{ backgroundColor: c }}
-                    aria-label={`Select color ${c}`}
-                  />
-                ))}
-                <input
-                  type="color"
-                  value={normalizeColor(color) || '#e2e8f0'}
-                  onChange={(e) => setColor(e.target.value)}
-                  className="w-7 h-7 rounded-full overflow-hidden border border-slate-200 p-0 cursor-pointer"
-                  aria-label="Custom color"
-                />
+                  {isUngrouped ? (
+                    <div className="px-5 py-3 min-h-[44px] flex items-center gap-3 bg-slate-50 dark:bg-gray-900/50 border-b border-slate-200 dark:border-gray-700">
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: familyColor }} />
+                      <span className="text-sm font-semibold text-slate-700 dark:text-gray-200">{group}</span>
+                      <span className="text-xs text-slate-400">{groupStudents.length}</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggleFamily(group)}
+                      aria-expanded={!isCollapsed}
+                      className="w-full px-5 py-3 min-h-[44px] flex items-center gap-3 bg-slate-50 dark:bg-gray-900/50 border-b border-slate-200 dark:border-gray-700 text-left"
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: familyColor }} />
+                      <span className="flex-1 text-sm font-semibold text-slate-700 dark:text-gray-200">{group}</span>
+                      <span className="text-xs text-slate-400">{groupStudents.length}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-400 transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
+                      />
+                    </button>
+                  )}
+
+                  {!isCollapsed && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 p-4">
+                      {groupStudents.map((student) => {
+                        const studentEnrollments = getStudentEnrollments(student.id);
+                        const nextSession = getNextSession(student);
+                        const remaining = getPrepaidClassesRemaining(student, enrollments);
+                        const rate = getStudentHourlyRate(student, enrollments);
+                        return (
+                          <div
+                            key={student.id}
+                            className="rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+                          >
+                            <div className="flex items-start gap-3">
+                              <span
+                                className="mt-1.5 w-3 h-3 rounded-full shrink-0"
+                                style={{ backgroundColor: student.color || '#6366f1' }}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  onClick={() => navigate(`/students/${student.id}`)}
+                                  className="text-left font-semibold text-slate-900 dark:text-white hover:text-[var(--accent)] truncate block max-w-full"
+                                >
+                                  {student.name}
+                                </button>
+                                <p className="text-xs text-slate-500 dark:text-gray-400 mt-0.5 truncate">
+                                  {student.contact || '—'} · {formatMoney(rate, currency)}{t.hr}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              {student.prepaidBalance != null && (
+                                <span
+                                  className={`inline-flex items-center px-2 py-1 rounded-full text-[11px] font-medium ${
+                                    remaining != null && remaining <= 2
+                                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                                      : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {formatMoney(student.prepaidBalance, currency)}
+                                  {remaining != null && ` · ${remaining} ${t.classesLeft}`}
+                                </span>
+                              )}
+                              {studentEnrollments.map((en) => {
+                                const cls = classes.find((c) => c.id === en.classId);
+                                if (!cls) return null;
+                                return (
+                                  <span
+                                    key={en.id}
+                                    className="px-2 py-1 rounded-full text-[11px] bg-slate-100 dark:bg-gray-700 text-slate-600 dark:text-gray-300"
+                                  >
+                                    {cls.name}
+                                    {en.customRate != null && ` · ${formatMoney(en.customRate, currency)}${t.hr}`}
+                                  </span>
+                                );
+                              })}
+                              {needsAttention(student) && (
+                                <span className="px-2 py-1 rounded-full text-[11px] font-medium bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300">
+                                  {t.needsAttention}
+                                </span>
+                              )}
+                            </div>
+
+                            {nextSession && (
+                              <p className="mt-3 text-xs text-slate-500 dark:text-gray-400">
+                                {t.next}: {nextSession.plannedDate} · {nextSession.plannedTime.slice(0, 5)}
+                              </p>
+                            )}
+
+                            <div className="mt-4 flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/students/${student.id}`)}
+                                className="flex-1 px-3 py-1.5 rounded-lg text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300"
+                              >
+                                {t.view}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleEditStudent(student)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 inline-flex items-center gap-1"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                {t.edit}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700 p-5 shadow-sm">
+          <button
+            type="button"
+            onClick={toggleGroupClasses}
+            aria-expanded={!collapsed.groupClasses}
+            className="w-full min-h-[44px] flex items-center justify-between gap-3 mb-4 text-left"
+          >
+            <span>
+              <span className="block text-lg font-semibold">{t.groupClasses}</span>
+              <span className="block text-xs text-slate-500 dark:text-gray-400 mt-0.5">{t.groupHint}</span>
+            </span>
+            <ChevronDown
+              className={`w-5 h-5 text-slate-400 shrink-0 transition-transform ${collapsed.groupClasses ? '-rotate-90' : ''}`}
+            />
+          </button>
+
+          {!collapsed.groupClasses && (
+            <div className="space-y-4">
+              <form onSubmit={handleCreateClass} className="flex flex-col sm:flex-row gap-3 p-4 rounded-xl bg-slate-50 dark:bg-gray-900/50 border border-slate-200 dark:border-gray-700">
                 <input
                   type="text"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  placeholder="Auto"
-                  className="flex-1 min-w-[80px] rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value)}
+                  placeholder={t.className}
+                  className="flex-1 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  required
+                />
+                <input
+                  type="number"
+                  min={2}
+                  value={classCapacity}
+                  onChange={(e) => setClassCapacity(e.target.value)}
+                  placeholder={t.capacity}
+                  title="Max students"
+                  className="w-full sm:w-24 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min={0}
+                  value={classFee}
+                  onChange={(e) => setClassFee(e.target.value)}
+                  placeholder={t.fee}
+                  className="w-full sm:w-36 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <Button type="submit" variant="primary">{t.createClass}</Button>
+              </form>
+
+              {groupClasses.length === 0 ? (
+                <p className="text-sm text-slate-500 dark:text-gray-400 text-center py-8">{t.noClasses}</p>
+              ) : (
+                <div className="space-y-3">
+                  {groupClasses.map((cls) => {
+                    const classStudents = getClassStudents(cls.id);
+                    const isEditing = editingClassId === cls.id;
+                    const upcomingClassSessions = sessions.filter((s) => s.classId === cls.id && isUpcoming(s));
+                    const enrolledIds = new Set(enrollments.filter((e) => e.classId === cls.id).map((e) => e.studentId));
+                    const availableStudents = students.filter((s) => !enrolledIds.has(s.id));
+                    return (
+                      <div key={cls.id} className="rounded-xl border border-slate-200 dark:border-gray-700 p-4">
+                        {isEditing ? (
+                          <>
+                            <form onSubmit={(e) => handleUpdateClass(e, cls.id)} className="flex flex-col sm:flex-row flex-wrap gap-3">
+                              <input
+                                type="text"
+                                value={editClassName}
+                                onChange={(e) => setEditClassName(e.target.value)}
+                                className="flex-1 min-w-[160px] rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
+                                required
+                              />
+                              <input
+                                type="number"
+                                min={2}
+                                value={editClassCapacity}
+                                onChange={(e) => setEditClassCapacity(e.target.value)}
+                                className="w-24 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
+                              />
+                              <input
+                                type="number"
+                                step="0.01"
+                                min={0}
+                                value={editClassFee}
+                                onChange={(e) => setEditClassFee(e.target.value)}
+                                placeholder={t.fee}
+                                className="w-32 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm"
+                              />
+                              <div className="flex gap-2">
+                                <Button type="submit" variant="primary">{t.saveChanges}</Button>
+                                <Button type="button" variant="secondary" onClick={cancelEditClass}>{t.cancel}</Button>
+                              </div>
+                            </form>
+                            <div className="mt-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/30 p-3">
+                              {deleteClassFutureArmed && (
+                                <p className="text-xs text-red-700 dark:text-red-300 mb-2">
+                                  Delete {upcomingClassSessions.length} upcoming {upcomingClassSessions.length === 1 ? t.session : t.sessions} of {cls.name}?
+                                </p>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteClassFutureSessions(cls)}
+                                disabled={deleteClassFuturePending || upcomingClassSessions.length === 0}
+                                className="text-xs font-medium text-red-600 dark:text-red-400 disabled:opacity-50"
+                              >
+                                {deleteClassFuturePending
+                                  ? '…'
+                                  : upcomingClassSessions.length === 0
+                                    ? t.noUpcoming
+                                    : deleteClassFutureArmed
+                                      ? t.confirmDelete
+                                      : t.deleteFuture}
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-900 dark:text-white truncate">{cls.name}</div>
+                              <div className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
+                                {t.group} · {classStudents.length}{t.of}{cls.maxCapacity} {t.studentsCount}
+                                {cls.defaultRate != null && ` · ${formatMoney(cls.defaultRate, currency)}${t.classRate}`}
+                              </div>
+                            </div>
+                            <div className="flex gap-2 shrink-0">
+                              <button type="button" onClick={() => startEditClass(cls)} className="text-xs text-indigo-600 dark:text-indigo-400">{t.edit}</button>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  if (!confirm('Delete this class? This will also remove its enrollments and sessions.')) return;
+                                  try {
+                                    await deleteClass(cls.id);
+                                    toast.success('Class deleted');
+                                  } catch (err) {
+                                    toast.error(err instanceof Error ? err.message : 'Failed to delete class');
+                                  }
+                                }}
+                                className="text-xs text-red-600 dark:text-red-400"
+                              >
+                                {t.delete}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {classStudents.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {classStudents.map((s) => {
+                              const en = enrollments.find((e) => e.classId === cls.id && e.studentId === s.id);
+                              return (
+                                <span key={s.id} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-xs bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300">
+                                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: s.color || '#6366f1' }} />
+                                  {s.name}
+                                  {en?.customRate != null && ` · ${formatMoney(en.customRate, currency)}${t.hr}`}
+                                  {s.isGroupOnly && (
+                                    <button type="button" onClick={() => handlePromoteToOneOnOne(s)} className="font-medium" title="Show in 1-on-1 list">
+                                      → 1-on-1
+                                    </button>
+                                  )}
+                                  <button type="button" onClick={() => handleRemoveEnrollment(cls.id, s.id)} aria-label={`Remove ${s.name}`}>×</button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {availableStudents.length > 0 && (
+                          <div className="mt-3 flex flex-col sm:flex-row gap-2">
+                            <select
+                              value={enrollPickByClass[cls.id] ?? ''}
+                              onChange={(e) => setEnrollPickByClass((prev) => ({ ...prev, [cls.id]: e.target.value }))}
+                              className="flex-1 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
+                            >
+                              <option value="">{t.addExisting}</option>
+                              {availableStudents.map((s) => (
+                                <option key={s.id} value={s.id}>{s.name}</option>
+                              ))}
+                            </select>
+                            <Button type="button" variant="secondary" onClick={() => handleEnrollExisting(cls)}>{t.add}</Button>
+                          </div>
+                        )}
+
+                        <div className="mt-2 flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={quickNameByClass[cls.id] ?? ''}
+                            onChange={(e) => setQuickNameByClass((prev) => ({ ...prev, [cls.id]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleQuickAddStudent(cls);
+                              }
+                            }}
+                            placeholder={t.newStudentName}
+                            className="flex-1 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm"
+                          />
+                          <Button type="button" variant="primary" onClick={() => handleQuickAddStudent(cls)}>{t.createAndAdd}</Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Add/Edit student modal */}
+      {isStudentModalOpen && (
+        <Modal title={editingId ? t.editStudent : t.addStudent} onClose={closeStudentModal}>
+          <form onSubmit={handleStudentSubmit} className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">{t.name}</label>
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={t.name}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  required
                 />
               </div>
-              <p className="text-xs text-slate-500 dark:text-gray-500 mt-1">
-                Leave blank to auto-assign a color.
-              </p>
+              <div>
+                <label className="block text-sm font-medium mb-1">{t.contact}</label>
+                <input
+                  type="text"
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  placeholder="Phone or email"
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-1">Family Group</label>
-              <input
-                type="text"
-                value={familyGroup}
-                onChange={(e) => setFamilyGroup(e.target.value)}
-                list="family-group-list"
-                placeholder="e.g. Smith family"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              />
-              <datalist id="family-group-list">
-                {familyGroupOptions.map((group) => (
-                  <option key={group} value={group} />
-                ))}
-              </datalist>
-              <p className="text-xs text-slate-500 dark:text-gray-500 mt-1">
-                Siblings in the same group get shades of the same hue.
-              </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  {t.defaultRate} <span className="text-xs font-normal text-slate-500">{t.oneOnOneHint}</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={defaultRate}
+                  onChange={(e) => setDefaultRate(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">{t.timezone}</label>
+                <select
+                  value={timezone}
+                  onChange={(e) => setTimezone(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  {COMMON_TIMEZONES.map((tz) => (
+                    <option key={tz} value={tz}>{tz}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="flex items-end">
-              <label className="flex items-center gap-2 pb-2 text-sm font-medium text-slate-600 dark:text-gray-400 cursor-pointer select-none">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">
+                  {t.color} <span className="text-xs font-normal text-slate-500">{t.manualOverride}</span>
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setColor('')}
+                    className={`w-7 h-7 rounded-full border text-[10px] ${
+                      !color ? 'border-slate-900 ring-2 ring-offset-1 ring-slate-400' : 'border-slate-200'
+                    }`}
+                    title={t.autoAssign}
+                  >
+                    {t.autoAssign}
+                  </button>
+                  {CURATED_PALETTE.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setColor(c)}
+                      className={`w-7 h-7 rounded-full border ${color === c ? 'border-slate-900 ring-2 ring-offset-1 ring-slate-400' : 'border-slate-200'}`}
+                      style={{ backgroundColor: c }}
+                      aria-label={`Select color ${c}`}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={normalizeColor(color) || '#e2e8f0'}
+                    onChange={(e) => setColor(e.target.value)}
+                    className="w-7 h-7 rounded-full overflow-hidden border border-slate-200 p-0"
+                    aria-label="Custom color"
+                  />
+                  <input
+                    type="text"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    placeholder={t.autoAssign}
+                    className="flex-1 min-w-[80px] rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm font-mono"
+                  />
+                </div>
+                <p className="text-xs text-slate-500 mt-1">{t.leaveAuto}</p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">{t.familyGroup}</label>
+                <input
+                  type="text"
+                  value={familyGroup}
+                  onChange={(e) => setFamilyGroup(e.target.value)}
+                  list="family-group-list-modal"
+                  placeholder="e.g. Smith family"
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm"
+                />
+                <datalist id="family-group-list-modal">
+                  {familyGroupOptions.map((group) => (
+                    <option key={group} value={group} />
+                  ))}
+                </datalist>
+                <p className="text-xs text-slate-500 mt-1">{t.familyHint}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="flex items-center gap-2 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={trackProgress}
                   onChange={(e) => setTrackProgress(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500"
+                  className="w-4 h-4 rounded border-slate-300 text-indigo-600"
                 />
-                Track curriculum progress
+                {t.trackProgress}
               </label>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex items-end">
-              <label className="flex items-center gap-2 pb-2 text-sm font-medium text-slate-600 dark:text-gray-400 cursor-pointer select-none">
+              <label className="flex items-center gap-2 text-sm font-medium">
                 <input
                   type="checkbox"
                   checked={prepaidTracked}
                   onChange={(e) => handlePrepaidTrackingChange(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 dark:border-gray-600 text-indigo-600 focus:ring-indigo-500"
+                  className="w-4 h-4 rounded border-slate-300 text-indigo-600"
                 />
-                Prepaid balance tracking
+                {t.prepaidTracking}
               </label>
             </div>
 
             {prepaidTracked && (
               <div>
-                <label className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-1">
-                  Low-balance alert threshold <span className="text-xs font-normal text-slate-500 dark:text-gray-500">(blank = use global default)</span>
+                <label className="block text-sm font-medium mb-1">
+                  {t.lowThreshold} <span className="text-xs font-normal text-slate-500">{t.blankGlobal}</span>
                 </label>
                 <input
                   type="number"
@@ -663,464 +1339,63 @@ export function StudentsView() {
                   min="0"
                   value={prepaidThreshold}
                   onChange={(e) => setPrepaidThreshold(e.target.value)}
-                  placeholder="Use global default"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  placeholder={t.useGlobal}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm"
                 />
               </div>
             )}
-          </div>
 
-          <div className="flex gap-3 pt-2">
-            <button
-              type="submit"
-              className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-            >
-              {editingId ? 'Save Changes' : 'Add Student'}
-            </button>
-
-            {editingId && (
-              <button
-                type="button"
-                onClick={resetStudentForm}
-                className="bg-white hover:bg-slate-50 dark:bg-gray-700 dark:hover:bg-gray-600 text-slate-700 border border-slate-300 dark:border-gray-600 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-
-          {editingId && editingStudent && (
-            <div className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/30 p-3 space-y-2">
-              {deleteFutureArmed && (
-                <p className="text-xs text-red-700 dark:text-red-300">
-                  Delete {upcomingStudentSessions.length} upcoming session{upcomingStudentSessions.length === 1 ? '' : 's'} for{' '}
-                  {editingStudent.name}? This can't be undone.
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={handleDeleteFutureSessions}
-                disabled={deleteFuturePending || upcomingStudentSessions.length === 0}
-                className="text-sm font-medium px-4 py-2 rounded-lg border transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border-red-300 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-950/50"
-              >
-                {deleteFuturePending
-                  ? 'Deleting…'
-                  : upcomingStudentSessions.length === 0
-                    ? 'No upcoming sessions'
-                    : deleteFutureArmed
-                      ? `Confirm — delete ${upcomingStudentSessions.length}`
-                      : 'Delete future sessions…'}
-              </button>
+            <div>
+              <label className="block text-sm font-medium mb-1">{t.notes}</label>
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={2}
+                className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm"
+              />
             </div>
-          )}
-        </form>
-      </div>
 
-      {/* Group Class Management — student-first model: classes are GROUPS only */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-        <button
-          type="button"
-          onClick={toggleGroupClasses}
-          aria-expanded={!collapsed.groupClasses}
-          className="w-full min-h-[44px] flex items-center justify-between gap-3 mb-4 text-left"
-        >
-          <span>
-            <span className="block text-lg font-semibold text-slate-800 dark:text-gray-100 mb-1">Group Classes</span>
-            <span className="block text-xs text-slate-500 dark:text-gray-500">
-              1-on-1 lessons need no class — schedule students directly on the calendar.
-            </span>
-          </span>
-          <ChevronDown
-            className={`w-5 h-5 text-slate-400 dark:text-gray-500 shrink-0 transition-transform ${
-              collapsed.groupClasses ? '-rotate-90' : ''
-            }`}
-          />
-        </button>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <Button type="submit" variant="primary">
+                {editingId ? t.saveChanges : t.addStudent}
+              </Button>
+              <Button type="button" variant="secondary" onClick={closeStudentModal}>
+                {t.cancel}
+              </Button>
+              {editingStudent && (
+                <Button type="button" variant="danger" onClick={() => handleDeleteStudent(editingStudent.id)} className="ml-auto inline-flex items-center gap-1.5">
+                  <Trash2 className="w-4 h-4" />
+                  {t.deleteStudent}
+                </Button>
+              )}
+            </div>
 
-        {!collapsed.groupClasses && (
-        <>
-        {/* Create Group Class */}
-        <form onSubmit={handleCreateClass} className="flex flex-col sm:flex-row gap-3 mb-6">
-          <input
-            type="text"
-            value={className}
-            onChange={(e) => setClassName(e.target.value)}
-            placeholder="Class name (e.g., Saturday IELTS group)"
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            required
-          />
-          <input
-            type="number"
-            min={2}
-            value={classCapacity}
-            onChange={(e) => setClassCapacity(e.target.value)}
-            placeholder="Capacity"
-            title="Max students"
-            className="w-full sm:w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-          <input
-            type="number"
-            step="0.01"
-            min={0}
-            value={classFee}
-            onChange={(e) => setClassFee(e.target.value)}
-            placeholder="Fee/hr (optional)"
-            title="Collective hourly fee for the whole class — group sessions bill at this rate"
-            className="w-full sm:w-36 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-          <button
-            type="submit"
-            className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-          >
-            Create Class
-          </button>
-        </form>
-
-        {/* Group Classes List */}
-        {groupClasses.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-gray-400">
-            No group classes yet. Create one above, or schedule students directly on the calendar for 1-on-1 lessons.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {groupClasses.map((cls) => {
-              const classStudents = getClassStudents(cls.id);
-              const isEditing = editingClassId === cls.id;
-              const upcomingClassSessions = sessions.filter((s) => s.classId === cls.id && isUpcoming(s));
-              const enrolledIds = new Set(
-                enrollments.filter((e) => e.classId === cls.id).map((e) => e.studentId)
-              );
-              const availableStudents = students.filter((s) => !enrolledIds.has(s.id));
-              return (
-                <div key={cls.id} className="bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700 shadow-sm p-4">
-                  {isEditing ? (
-                    <>
-                    <form onSubmit={(e) => handleUpdateClass(e, cls.id)} className="flex flex-col sm:flex-row flex-wrap gap-3">
-                      <input
-                        type="text"
-                        value={editClassName}
-                        onChange={(e) => setEditClassName(e.target.value)}
-                        className="flex-1 min-w-[160px] rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                        required
-                      />
-                      <input
-                        type="number"
-                        min={2}
-                        value={editClassCapacity}
-                        onChange={(e) => setEditClassCapacity(e.target.value)}
-                        title="Max students"
-                        className="w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                      <input
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        value={editClassFee}
-                        onChange={(e) => setEditClassFee(e.target.value)}
-                        placeholder="Fee/hr"
-                        title="Collective hourly fee for the whole class"
-                        className="w-32 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          type="submit"
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-2 rounded transition-colors"
-                        >
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={cancelEditClass}
-                          className="bg-white hover:bg-slate-50 dark:bg-gray-700 dark:hover:bg-gray-600 text-slate-700 border border-slate-300 dark:border-gray-600 text-xs font-medium px-3 py-2 rounded transition-colors"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                    <div className="mt-3 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/30 p-3 space-y-2">
-                      {deleteClassFutureArmed && (
-                        <p className="text-xs text-red-700 dark:text-red-300">
-                          Delete {upcomingClassSessions.length} upcoming session{upcomingClassSessions.length === 1 ? '' : 's'} of{' '}
-                          {cls.name}? This can't be undone.
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteClassFutureSessions(cls)}
-                        disabled={deleteClassFuturePending || upcomingClassSessions.length === 0}
-                        className="text-xs font-medium px-3 py-1.5 rounded border transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border-red-300 dark:border-red-800 hover:bg-red-50 dark:hover:bg-red-950/50"
-                      >
-                        {deleteClassFuturePending
-                          ? 'Deleting…'
-                          : upcomingClassSessions.length === 0
-                            ? 'No upcoming sessions'
-                            : deleteClassFutureArmed
-                              ? `Confirm — delete ${upcomingClassSessions.length}`
-                              : 'Delete future sessions…'}
-                      </button>
-                    </div>
-                    </>
-                  ) : (
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="font-medium text-slate-800 dark:text-white truncate">{cls.name}</div>
-                        <div className="text-xs text-slate-500 dark:text-gray-500">
-                          Group · {classStudents.length}/{cls.maxCapacity} students
-                          {cls.defaultRate != null && ` · ${cls.defaultRate.toFixed(2)}/hr class rate`}
-                        </div>
-                      </div>
-                      <div className="flex gap-2 flex-shrink-0">
-                        <button
-                          onClick={() => startEditClass(cls)}
-                          className="text-xs text-indigo-600 hover:bg-indigo-50 px-2 py-1 rounded transition-colors"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={async () => {
-                            if (!confirm('Delete this class? This will also remove its enrollments and sessions.')) return;
-                            try {
-                              await deleteClass(cls.id);
-                              toast.success('Class deleted');
-                            } catch (err) {
-                              toast.error(err instanceof Error ? err.message : 'Failed to delete class');
-                            }
-                          }}
-                          className="text-xs text-red-600 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Enrolled students */}
-                  {classStudents.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {classStudents.map((s) => {
-                        const en = enrollments.find(e => e.classId === cls.id && e.studentId === s.id);
-                        return (
-                          <span
-                            key={s.id}
-                            className="inline-flex items-center gap-1 px-2 py-1 bg-indigo-50 text-indigo-700 text-xs rounded-full"
-                          >
-                            <span
-                              className="w-2 h-2 rounded-full"
-                              style={{ backgroundColor: s.color || '#6366f1' }}
-                            />
-                            {s.name}
-                            {en?.customRate != null && (
-                              <span className="text-indigo-400">· {en.customRate.toFixed(2)}/hr</span>
-                            )}
-                            {s.isGroupOnly && (
-                              <button
-                                onClick={() => handlePromoteToOneOnOne(s)}
-                                className="text-indigo-400 hover:text-indigo-700 font-medium"
-                                title="Show this student in the 1-on-1 Students list too"
-                                aria-label={`Add ${s.name} to 1-on-1 students`}
-                              >
-                                → 1-on-1
-                              </button>
-                            )}
-                            <button
-                              onClick={() => handleRemoveEnrollment(cls.id, s.id)}
-                              className="text-indigo-400 hover:text-indigo-600"
-                              aria-label={`Remove ${s.name} from class`}
-                            >
-                              ×
-                            </button>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Add existing student */}
-                  {availableStudents.length > 0 && (
-                    <div className="mt-3 flex flex-col sm:flex-row gap-3">
-                      <select
-                        value={enrollPickByClass[cls.id] ?? ''}
-                        onChange={(e) =>
-                          setEnrollPickByClass((prev) => ({ ...prev, [cls.id]: e.target.value }))
-                        }
-                        className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      >
-                        <option value="">Add existing student…</option>
-                        {availableStudents.map((s) => (
-                          <option key={s.id} value={s.id}>{s.name}</option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => handleEnrollExisting(cls)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
-                      >
-                        Add
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Quick-create new student straight into the class */}
-                  <div className="mt-2 flex flex-col sm:flex-row gap-3">
-                    <input
-                      type="text"
-                      value={quickNameByClass[cls.id] ?? ''}
-                      onChange={(e) =>
-                        setQuickNameByClass((prev) => ({ ...prev, [cls.id]: e.target.value }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleQuickAddStudent(cls);
-                        }
-                      }}
-                      placeholder="New student name — create & add"
-                      className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAddStudent(cls)}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
-                    >
-                      Create & add
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        </>
-        )}
-      </div>
-
-      {/* Students List */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700">
-          <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Students ({oneOnOneStudents.length})</h2>
-        </div>
-
-        {oneOnOneStudents.length === 0 ? (
-          <div className="px-6 py-10 text-center text-slate-500 dark:text-gray-400">
-            No students yet. Add one above.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {groupedStudents.map(([group, groupStudents]) => {
-              const familyColor = groupStudents.find((s) => s.color)?.color || '#94a3b8';
-              const isUngrouped = group === 'Ungrouped';
-              const isCollapsed = !isUngrouped && !!collapsed.families[group];
-              return (
-                <div key={group}>
-                  {isUngrouped ? (
-                    <div className="px-6 py-2 min-h-[44px] bg-slate-50 dark:bg-gray-900/50 text-sm font-semibold text-slate-600 dark:text-gray-400 border-b border-slate-200 dark:border-gray-700 flex items-center gap-3">
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: familyColor }} />
-                      {group} ({groupStudents.length})
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => toggleFamily(group)}
-                      aria-expanded={!isCollapsed}
-                      className="w-full px-6 py-2 min-h-[44px] bg-slate-50 dark:bg-gray-900/50 text-sm font-semibold text-slate-600 dark:text-gray-400 border-b border-slate-200 dark:border-gray-700 flex items-center gap-3 text-left"
-                    >
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: familyColor }} />
-                      <span className="flex-1">{group} ({groupStudents.length})</span>
-                      <ChevronDown
-                        className={`w-4 h-4 text-slate-400 dark:text-gray-500 shrink-0 transition-transform ${
-                          isCollapsed ? '-rotate-90' : ''
-                        }`}
-                      />
-                    </button>
-                  )}
-                  {!isCollapsed && (
-                  <ul
-                    className="border-l-4 ml-4 sm:ml-6 space-y-3 py-3 pr-3"
-                    style={{ borderColor: familyColor }}
-                  >
-                    {groupStudents.map((student) => {
-                      const studentEnrollments = getStudentEnrollments(student.id);
-                      const detailParts = [
-                        student.contact,
-                        student.defaultRate > 0 ? `1-on-1 rate: ${student.defaultRate.toFixed(2)}/hr` : null,
-                      ].filter((part): part is string => Boolean(part));
-                      return (
-                        <li
-                          key={student.id}
-                          className="p-4 bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50 dark:hover:bg-gray-700 transition-colors"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-3">
-                              <span
-                                className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
-                                style={{ backgroundColor: student.color || '#6366f1' }}
-                              />
-                              <p className="font-medium text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                                {student.name}
-                                {student.prepaidBalance != null && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-                                    Prepaid: {formatMoney(student.prepaidBalance, currency)}
-                                  </span>
-                                )}
-                              </p>
-                            </div>
-                            {detailParts.length > 0 && (
-                              <p className="text-sm text-slate-600 dark:text-gray-400 mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
-                                {detailParts.join(' • ')}
-                              </p>
-                            )}
-                            {student.notes.trim() && (
-                              <p className="text-sm text-slate-600 dark:text-gray-400 mt-1">{student.notes}</p>
-                            )}
-                            {studentEnrollments.length > 0 && (
-                              <div className="flex flex-wrap gap-1 mt-2">
-                                {studentEnrollments.map((en) => {
-                                  const cls = classes.find(c => c.id === en.classId);
-                                  return cls ? (
-                                    <span
-                                      key={en.id}
-                                      className="px-2 py-0.5 bg-slate-100 dark:bg-gray-700 text-slate-600 text-xs rounded"
-                                    >
-                                      {cls.name}
-                                      {en.customRate != null && ` · ${en.customRate.toFixed(2)}/hr`}
-                                    </span>
-                                  ) : null;
-                                })}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => navigate(`/students/${student.id}`)}
-                              className="text-sm font-medium text-emerald-600 hover:text-emerald-700 px-3 py-1.5 rounded-md hover:bg-emerald-50 transition-colors"
-                            >
-                              View
-                            </button>
-                            <button
-                              onClick={() => handleEditStudent(student)}
-                              className="text-sm font-medium text-indigo-600 hover:text-indigo-700 px-3 py-1.5 rounded-md hover:bg-indigo-50 transition-colors"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => handleDeleteStudent(student.id)}
-                              className="text-sm font-medium text-red-600 hover:text-red-700 px-3 py-1.5 rounded-md hover:bg-red-50 transition-colors"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+            {editingId && editingStudent && (
+              <div className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/30 p-3 space-y-2">
+                {deleteFutureArmed && (
+                  <p className="text-xs text-red-700 dark:text-red-300">
+                    Delete {upcomingStudentSessions.length} upcoming {upcomingStudentSessions.length === 1 ? t.session : t.sessions} for {editingStudent.name}?
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDeleteFutureSessions}
+                  disabled={deleteFuturePending || upcomingStudentSessions.length === 0}
+                  className="text-sm font-medium text-red-600 dark:text-red-400 disabled:opacity-50"
+                >
+                  {deleteFuturePending
+                    ? '…'
+                    : upcomingStudentSessions.length === 0
+                      ? t.noUpcoming
+                      : deleteFutureArmed
+                        ? t.confirmDelete
+                        : t.deleteFuture}
+                </button>
+              </div>
+            )}
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
