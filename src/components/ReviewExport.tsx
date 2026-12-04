@@ -218,6 +218,16 @@ function formatTime(time: string): string {
   return time.slice(0, 5);
 }
 
+function shortestUniqueLabel(name: string, allNames: string[]): string {
+  const trimmed = name.trim();
+  const others = allNames.map((n) => n.trim()).filter((n) => n && n !== trimmed);
+  for (let length = 1; length <= Math.min(4, trimmed.length); length++) {
+    const candidate = trimmed.slice(0, length);
+    if (!others.some((other) => other.startsWith(candidate))) return candidate;
+  }
+  return trimmed;
+}
+
 interface ChangeItem {
   id: string;
   type: ChangeType;
@@ -327,6 +337,12 @@ export function ReviewExport({
   };
 
   const legendItems: SymbolType[] = ['completed', 'rescheduled', 'additional', 'cancelled', 'moved-from'];
+
+  const familyNames = familyGroupStudents?.map((s) => s.name) ?? [];
+  const memberLabels = new Map<string, string>();
+  for (const s of familyGroupStudents ?? []) {
+    memberLabels.set(s.id, shortestUniqueLabel(s.name, familyNames));
+  }
 
   const monthSections: MonthSection[] = months.map(({ month, year }) => {
     const prefix = `${year}-${String(month).padStart(2, '0')}`;
@@ -619,15 +635,22 @@ export function ReviewExport({
                 const symbol = getDaySymbol(daySessions);
                 const hasSource = srcSessions.length > 0;
                 const active = daySessions.length > 0 || hasSource;
-                const owners = familyGroup
-                  ? Array.from(new Set(daySessions.map((s) => ownerName(s)).filter(Boolean)))
+                const ownerStudents = familyGroup
+                  ? Array.from(
+                      new Map(
+                        daySessions
+                          .map((s) => resolveOwner(s))
+                          .filter((o): o is Student => Boolean(o))
+                          .map((o) => [o.id, o] as const)
+                      ).values()
+                    )
                   : [];
 
                 return (
                   <div
                     key={day}
                     style={{
-                      minHeight: 44,
+                      minHeight: active ? 48 : 44,
                       boxSizing: 'border-box',
                       borderRadius: 8,
                       background: active ? '#273449' : C.cardDeep,
@@ -654,31 +677,53 @@ export function ReviewExport({
                       <div
                         style={{
                           display: 'flex',
+                          flexDirection: 'column',
                           alignItems: 'center',
-                          justifyContent: 'center',
                           gap: 2,
-                          flexWrap: 'nowrap',
                         }}
                       >
-                        {symbol && <span style={iconWrap()}>{SYMBOLS[symbol].render(14)}</span>}
-                        {daySessions.length > 1 && (
-                          <span style={{ fontSize: 9, color: C.muted }}>×{daySessions.length}</span>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 2,
+                            flexWrap: 'nowrap',
+                          }}
+                        >
+                          {symbol && <span style={iconWrap()}>{SYMBOLS[symbol].render(14)}</span>}
+                          {daySessions.length > 1 && (
+                            <span style={{ fontSize: 9, color: C.muted }}>×{daySessions.length}</span>
+                          )}
+                          {hasSource && <span style={iconWrap()}>{SYMBOLS['moved-from'].render(10)}</span>}
+                        </div>
+                        {ownerStudents.length > 0 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'nowrap' }}>
+                            {ownerStudents.slice(0, 2).map((owner) => (
+                              <span
+                                key={owner.id}
+                                style={{
+                                  backgroundColor: owner.color || '#818cf8',
+                                  color: '#ffffff',
+                                  fontSize: 8,
+                                  fontWeight: 700,
+                                  lineHeight: 1,
+                                  padding: '2px 3px',
+                                  borderRadius: 4,
+                                  maxWidth: 28,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {memberLabels.get(owner.id) ?? owner.name.slice(0, 1)}
+                              </span>
+                            ))}
+                            {ownerStudents.length > 2 && (
+                              <span style={{ fontSize: 8, color: C.muted }}>+{ownerStudents.length - 2}</span>
+                            )}
+                          </div>
                         )}
-                        {owners.length > 0 && (
-                          <span
-                            style={{
-                              fontSize: 9,
-                              color: C.text,
-                              maxWidth: 22,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {owners.slice(0, 2).map((name) => name.slice(0, 1)).join('')}
-                          </span>
-                        )}
-                        {hasSource && <span style={iconWrap()}>{SYMBOLS['moved-from'].render(10)}</span>}
                       </div>
                     )}
                   </div>
@@ -731,31 +776,36 @@ export function ReviewExport({
         </div>
         {familyGroupStudents && familyGroupStudents.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-            {familyGroupStudents.map((s) => (
-              <div
-                key={s.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  background: C.cardDeep,
-                  borderRadius: 999,
-                  padding: '4px 10px',
-                }}
-              >
-                <span
+            {familyGroupStudents.map((s) => {
+              const label = memberLabels.get(s.id);
+              return (
+                <div
+                  key={s.id}
                   style={{
-                    width: 10,
-                    height: 10,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    background: C.cardDeep,
                     borderRadius: 999,
-                    border: `2px solid ${s.color || '#818cf8'}`,
-                    display: 'inline-block',
-                    boxSizing: 'border-box',
+                    padding: '4px 10px',
                   }}
-                />
-                <span style={{ fontSize: 12, color: C.text }}>{s.name}</span>
-              </div>
-            ))}
+                >
+                  <span
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: 999,
+                      border: `2px solid ${s.color || '#818cf8'}`,
+                      display: 'inline-block',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  <span style={{ fontSize: 12, color: C.text }}>
+                    {label && label !== s.name ? `${label} · ${s.name}` : s.name}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

@@ -32,6 +32,12 @@ function getMonthName(month: number, year: number, locale: 'en' | 'zh'): string 
   });
 }
 
+function getMonthOptionLabel(month: number, locale: 'en' | 'zh'): string {
+  return new Date(2024, month - 1, 1).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    month: 'short',
+  });
+}
+
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate();
 }
@@ -290,6 +296,7 @@ export function ReviewView({ students, classes, enrollments = [] }: ReviewViewPr
     'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white';
   const labelClass =
     'text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-gray-500';
+  const periodSelectClass = `${selectClass} min-w-0 flex-1`;
 
   return (
     <div className="space-y-6">
@@ -306,25 +313,25 @@ export function ReviewView({ students, classes, enrollments = [] }: ReviewViewPr
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-            <div className="flex gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1">
                 <span className={labelClass}>{locale === 'zh' ? '从' : 'From'}</span>
                 <div className="flex items-center gap-1">
                   <select
                     value={startMonth}
                     onChange={(e) => setStartMonth(parseInt(e.target.value, 10))}
-                    className={selectClass}
+                    className={periodSelectClass}
                   >
                     {monthOptions.map((m) => (
                       <option key={m} value={m}>
-                        {getMonthName(m, startYear, locale)}
+                        {getMonthOptionLabel(m, locale)}
                       </option>
                     ))}
                   </select>
                   <select
                     value={startYear}
                     onChange={(e) => setStartYear(parseInt(e.target.value, 10))}
-                    className={selectClass}
+                    className={periodSelectClass}
                   >
                     {yearOptions.map((y) => (
                       <option key={y} value={y}>
@@ -340,18 +347,18 @@ export function ReviewView({ students, classes, enrollments = [] }: ReviewViewPr
                   <select
                     value={endMonth}
                     onChange={(e) => setEndMonth(parseInt(e.target.value, 10))}
-                    className={selectClass}
+                    className={periodSelectClass}
                   >
                     {monthOptions.map((m) => (
                       <option key={m} value={m}>
-                        {getMonthName(m, endYear, locale)}
+                        {getMonthOptionLabel(m, locale)}
                       </option>
                     ))}
                   </select>
                   <select
                     value={endYear}
                     onChange={(e) => setEndYear(parseInt(e.target.value, 10))}
-                    className={selectClass}
+                    className={periodSelectClass}
                   >
                     {yearOptions.map((y) => (
                       <option key={y} value={y}>
