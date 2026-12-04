@@ -140,6 +140,9 @@ const LABELS = {
     next: 'Next',
     view: 'View',
     ungrouped: 'Ungrouped',
+    newClass: 'New class',
+    noClass: 'No class assigned',
+    class: 'Class',
     of: 'of',
   },
   zh: {
@@ -213,6 +216,9 @@ const LABELS = {
     next: '下次',
     view: '查看',
     ungrouped: '未分组',
+    newClass: '新增班级',
+    noClass: '未分配班级',
+    class: '班级',
     of: '/',
   },
 };
@@ -293,6 +299,7 @@ export function StudentsView() {
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const classInputRef = useRef<HTMLInputElement>(null);
 
   // Group class form state
   const [className, setClassName] = useState('');
@@ -350,6 +357,16 @@ export function StudentsView() {
     resetStudentForm();
     setIsStudentModalOpen(true);
     setTimeout(() => nameInputRef.current?.focus(), 50);
+  };
+
+  const openAddClass = () => {
+    setActiveTab('groups');
+    setCollapsed((prev) => {
+      const next = { ...prev, groupClasses: false };
+      writeCollapsedState(next);
+      return next;
+    });
+    setTimeout(() => classInputRef.current?.focus(), 50);
   };
 
   const handlePrepaidTrackingChange = (checked: boolean) => {
@@ -695,20 +712,51 @@ export function StudentsView() {
     return sorted;
   }, [oneOnOneStudents, groupOnlyStudents, filter, search, sort, enrollments, classes, preferences.lowBalanceThreshold]);
 
+  const getStudentClassIds = (student: Student) => {
+    const ids = new Set<string>();
+    for (const enrollment of enrollments) {
+      if (enrollment.studentId === student.id && enrollment.classId) {
+        ids.add(enrollment.classId);
+      }
+    }
+    for (const session of sessions) {
+      if (session.studentId === student.id && session.classId) {
+        ids.add(session.classId);
+      }
+    }
+    return Array.from(ids);
+  };
+
+  const getStudentClassNames = (student: Student) =>
+    getStudentClassIds(student)
+      .map((classId) => classes.find((c) => c.id === classId)?.name)
+      .filter((name): name is string => Boolean(name));
+
   const groupedStudents = useMemo(() => {
     const groups = new Map<string, Student[]>();
     for (const student of filteredStudents) {
-      const group = student.familyGroup?.trim() || t.ungrouped;
+      let group: string;
+      if (filter === 'groupOnly') {
+        const names = getStudentClassNames(student);
+        group = names.length > 0 ? names.join(' · ') : t.noClass;
+      } else {
+        group = student.familyGroup?.trim() || t.ungrouped;
+      }
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group)!.push(student);
     }
     for (const list of groups.values()) list.sort((a, b) => a.name.localeCompare(b.name));
     return Array.from(groups.entries()).sort(([a], [b]) => {
-      if (a === t.ungrouped) return 1;
-      if (b === t.ungrouped) return -1;
+      if (filter === 'groupOnly') {
+        if (a === t.noClass) return 1;
+        if (b === t.noClass) return -1;
+      } else {
+        if (a === t.ungrouped) return 1;
+        if (b === t.ungrouped) return -1;
+      }
       return a.localeCompare(b);
     });
-  }, [filteredStudents, t.ungrouped]);
+  }, [filteredStudents, filter, classes, enrollments, sessions, t.ungrouped, t.noClass]);
 
   const familyGroupOptions = useMemo(() => {
     const groups = new Set<string>();
@@ -763,10 +811,16 @@ export function StudentsView() {
             {students.length} {students.length === 1 ? t.student : t.studentsCount}
           </p>
         </div>
-        <Button variant="primary" onClick={openAddStudent} className="inline-flex items-center gap-2">
-          <Plus className="w-4 h-4" />
-          {t.newStudent}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={openAddClass} className="inline-flex items-center gap-2">
+            <Plus className="w-4 h-4" />
+            {t.newClass}
+          </Button>
+          <Button variant="primary" onClick={openAddStudent} className="inline-flex items-center gap-2">
+            <Plus className="w-4 h-4" />
+            {t.newStudent}
+          </Button>
+        </div>
       </div>
 
       {/* Search + filters */}
@@ -854,7 +908,9 @@ export function StudentsView() {
           <div className="space-y-4">
             {groupedStudents.map(([group, groupStudents]) => {
               const familyColor = groupStudents.find((s) => s.color)?.color || '#94a3b8';
-              const isUngrouped = group === t.ungrouped;
+              const isUngrouped = group === t.ungrouped || group === t.noClass;
+              const groupLabel =
+                filter === 'groupOnly' && !isUngrouped ? `${t.class}: ${group}` : group;
               const isCollapsed = !isUngrouped && !!collapsed.families[group];
               return (
                 <div
@@ -864,7 +920,7 @@ export function StudentsView() {
                   {isUngrouped ? (
                     <div className="px-5 py-3 min-h-[44px] flex items-center gap-3 bg-slate-50 dark:bg-gray-900/50 border-b border-slate-200 dark:border-gray-700">
                       <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: familyColor }} />
-                      <span className="text-sm font-semibold text-slate-700 dark:text-gray-200">{group}</span>
+                      <span className="text-sm font-semibold text-slate-700 dark:text-gray-200">{groupLabel}</span>
                       <span className="text-xs text-slate-400">{groupStudents.length}</span>
                     </div>
                   ) : (
@@ -875,7 +931,7 @@ export function StudentsView() {
                       className="w-full px-5 py-3 min-h-[44px] flex items-center gap-3 bg-slate-50 dark:bg-gray-900/50 border-b border-slate-200 dark:border-gray-700 text-left"
                     >
                       <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: familyColor }} />
-                      <span className="flex-1 text-sm font-semibold text-slate-700 dark:text-gray-200">{group}</span>
+                      <span className="flex-1 text-sm font-semibold text-slate-700 dark:text-gray-200">{groupLabel}</span>
                       <span className="text-xs text-slate-400">{groupStudents.length}</span>
                       <ChevronDown
                         className={`w-4 h-4 text-slate-400 transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
@@ -886,7 +942,7 @@ export function StudentsView() {
                   {!isCollapsed && (
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 p-4">
                       {groupStudents.map((student) => {
-                        const studentEnrollments = getStudentEnrollments(student.id);
+                        const studentClassIds = getStudentClassIds(student);
                         const nextSession = getNextSession(student);
                         const remaining = getPrepaidClassesRemaining(student, enrollments);
                         const rate = getStudentHourlyRate(student, enrollments);
@@ -927,19 +983,29 @@ export function StudentsView() {
                                   {remaining != null && ` · ${remaining} ${t.classesLeft}`}
                                 </span>
                               )}
-                              {studentEnrollments.map((en) => {
-                                const cls = classes.find((c) => c.id === en.classId);
-                                if (!cls) return null;
-                                return (
-                                  <span
-                                    key={en.id}
-                                    className="px-2 py-1 rounded-full text-[11px] bg-slate-100 dark:bg-gray-700 text-slate-600 dark:text-gray-300"
-                                  >
-                                    {cls.name}
-                                    {en.customRate != null && ` · ${formatMoney(en.customRate, currency)}${t.hr}`}
-                                  </span>
-                                );
-                              })}
+                              {studentClassIds.length > 0 ? (
+                                studentClassIds.map((classId) => {
+                                  const cls = classes.find((c) => c.id === classId);
+                                  if (!cls) return null;
+                                  const enrollment = enrollments.find(
+                                    (en) => en.studentId === student.id && en.classId === classId
+                                  );
+                                  return (
+                                    <span
+                                      key={classId}
+                                      className="px-2 py-1 rounded-full text-[11px] bg-slate-100 dark:bg-gray-700 text-slate-600 dark:text-gray-300"
+                                    >
+                                      {t.class}: {cls.name}
+                                      {enrollment?.customRate != null &&
+                                        ` · ${formatMoney(enrollment.customRate, currency)}${t.hr}`}
+                                    </span>
+                                  );
+                                })
+                              ) : filter === 'groupOnly' ? (
+                                <span className="px-2 py-1 rounded-full text-[11px] bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">
+                                  {t.noClass}
+                                </span>
+                              ) : null}
                               {needsAttention(student) && (
                                 <span className="px-2 py-1 rounded-full text-[11px] font-medium bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300">
                                   {t.needsAttention}
@@ -1001,6 +1067,7 @@ export function StudentsView() {
             <div className="space-y-4">
               <form onSubmit={handleCreateClass} className="flex flex-col sm:flex-row gap-3 p-4 rounded-xl bg-slate-50 dark:bg-gray-900/50 border border-slate-200 dark:border-gray-700">
                 <input
+                  ref={classInputRef}
                   type="text"
                   value={className}
                   onChange={(e) => setClassName(e.target.value)}
