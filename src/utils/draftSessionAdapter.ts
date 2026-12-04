@@ -60,11 +60,13 @@ export function draftSessionsToSessions(
     const id = getString(raw, ['id']) ?? `${options.proposalId ?? 'proposal'}-draft-${index}`;
 
     const guestName = getString(raw, ['guestName', 'guest_name']);
+    const classId = getString(raw, ['classId', 'class_id']) || undefined;
+    const studentId = getString(raw, ['studentId', 'student_id']) || undefined;
 
     return {
       id,
       userId: options.userId ?? '',
-      classId: getString(raw, ['classId', 'class_id']) ?? '',
+      classId,
       plannedDate,
       plannedTime,
       actualDate: null,
@@ -81,7 +83,7 @@ export function draftSessionsToSessions(
       originalPlannedTime: null,
       notes: getString(raw, ['notes']) ?? '',
       createdAt: new Date().toISOString(),
-      studentId: getString(raw, ['studentId', 'student_id']),
+      studentId,
       guestName,
       guestRate: guestName ? (getNumber(raw, ['guestRate', 'guest_rate']) ?? 0) : undefined,
     };

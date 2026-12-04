@@ -296,6 +296,11 @@ function generateDraftId(): string {
   return `draft-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function optionalUuid(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
 const CURRENCIES = [
   { code: 'CNY', symbol: '¥' },
   { code: 'HKD', symbol: 'HK$' },
@@ -651,8 +656,8 @@ export function ProposalEditor() {
 
       const rows = sessionsToInsert.map((s) => ({
         user_id: userData.user.id,
-        class_id: s.classId ?? null,
-        student_id: s.studentId ?? null,
+        class_id: optionalUuid(s.classId),
+        student_id: optionalUuid(s.studentId),
         guest_name: s.guestName ?? null,
         guest_rate: s.guestRate ?? null,
         planned_date: s.plannedDate,
