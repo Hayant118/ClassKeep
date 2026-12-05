@@ -125,6 +125,9 @@ export const DEFAULT_LOW_BALANCE_THRESHOLD = 300;
  */
 export const PREPAID_TOP_UP_NOTE = 'Prepaid top-up';
 
+/** Notes prefix for manual balance corrections recorded in ck_payments. */
+export const PREPAID_ADJUSTMENT_NOTE = 'Prepaid adjustment';
+
 /** Reads the global low-balance prefs: threshold (default 300) and currency symbol (default ¥). */
 async function fetchGlobalLowBalancePrefs(): Promise<{ threshold: number; currency: string }> {
   const { data: userData } = await supabase.auth.getUser();
@@ -202,5 +205,20 @@ export async function syncStudentLowBalanceReminder(student: Student, balance: n
   if (error) {
     // eslint-disable-next-line no-console
     console.error('Failed to create low_balance reminder:', error);
+  }
+}
+
+/** Dismisses any active low-balance reminder when prepaid tracking is removed. */
+export async function clearStudentLowBalanceReminder(studentId: string): Promise<void> {
+  const { error } = await supabase
+    .from('ck_reminders')
+    .update({ dismissed_at: new Date().toISOString() })
+    .eq('type', 'low_balance')
+    .eq('reference_id', studentId)
+    .is('dismissed_at', null);
+
+  if (error) {
+    // eslint-disable-next-line no-console
+    console.error('Failed to clear low_balance reminder:', error);
   }
 }

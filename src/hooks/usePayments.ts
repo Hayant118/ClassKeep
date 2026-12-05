@@ -92,6 +92,15 @@ export function usePayments() {
     return newPayment;
   };
 
+  const updatePayment = async (id: string, updates: Partial<Payment>) => {
+    const { error: sbError } = await supabase
+      .from('ck_payments')
+      .update(toDb(updates))
+      .eq('id', id);
+
+    if (sbError) throw new Error(sbError.message);
+  };
+
   const updateBalance = async (enrollmentId: string, newBalance: number) => {
     const { error: sbError } = await supabase
       .from('ck_enrollments')
@@ -118,6 +127,7 @@ export function usePayments() {
     error,
     fetchPayments,
     insertPayment,
+    updatePayment,
     updateBalance,
     deletePayment,
   };

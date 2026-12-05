@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { Edit3, Trash2 } from 'lucide-react';
 import { useStudents } from '../hooks/useStudents';
 import { useClasses } from '../hooks/useClasses';
 import { useEnrollments } from '../hooks/useEnrollments';
@@ -11,9 +12,24 @@ import { usePreferences } from '../hooks/usePreferences';
 import { useCurricula } from '../hooks/useCurricula';
 import { useProgress } from '../hooks/useProgress';
 import { SessionModal } from './SessionModal';
-import { syncStudentLowBalanceReminder, PREPAID_TOP_UP_NOTE } from '../utils/prepaid';
+import {
+  syncStudentLowBalanceReminder,
+  clearStudentLowBalanceReminder,
+  getPrepaidClassesRemaining,
+  getStudentHourlyRate,
+  PREPAID_TOP_UP_NOTE,
+  PREPAID_ADJUSTMENT_NOTE,
+} from '../utils/prepaid';
 import { formatMoney } from '../utils/billing';
-import type { Student, Class, Enrollment, Session, StudentCurriculum, CurriculumStatus } from '../types';
+import type {
+  Student,
+  Class,
+  Enrollment,
+  Session,
+  Payment,
+  StudentCurriculum,
+  CurriculumStatus,
+} from '../types';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -25,6 +41,13 @@ const TABS = [
 ] as const;
 
 type Tab = (typeof TABS)[number]['key'];
+
+function prepaidNoteDetail(notes: string | null | undefined): string {
+  if (!notes) return '';
+  const separator = ' — ';
+  const index = notes.indexOf(separator);
+  return index >= 0 ? notes.slice(index + separator.length) : '';
+}
 
 const COLOR_OPTIONS = [
   '#6366f1',
@@ -96,7 +119,14 @@ export function StudentDetailView() {
   const { classes, loading: classesLoading, updateClass } = useClasses();
   const { enrollments, loading: enrollmentsLoading, updateEnrollment, fetchEnrollments } = useEnrollments();
   const { sessions, loading: sessionsLoading, updateSession, deleteSession, addSession } = useSessions();
-  const { payments, loading: paymentsLoading, fetchPayments, insertPayment } = usePayments();
+  const {
+    payments,
+    loading: paymentsLoading,
+    fetchPayments,
+    insertPayment,
+    updatePayment,
+    deletePayment,
+  } = usePayments();
   const { preferences } = usePreferences();
   const currency = preferences.currency || '¥';
   const formatCurrency = (amount: number) => formatMoney(amount, currency);
@@ -133,10 +163,21 @@ export function StudentDetailView() {
   // Prepaid top-up state
   const [topUpAmount, setTopUpAmount] = useState('');
   const [topUpPending, setTopUpPending] = useState(false);
+  const [balanceEditorOpen, setBalanceEditorOpen] = useState(false);
+  const [newBalance, setNewBalance] = useState('');
+  const [adjustmentReason, setAdjustmentReason] = useState('');
+  const [balanceSaving, setBalanceSaving] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
+  const [paymentEditAmount, setPaymentEditAmount] = useState('');
+  const [paymentEditDate, setPaymentEditDate] = useState('');
+  const [paymentEditNote, setPaymentEditNote] = useState('');
+  const [paymentSaving, setPaymentSaving] = useState(false);
 
   const student = useMemo(() => students.find((s) => s.id === id), [students, id]);
   const isPrepaidTracked = student ? student.prepaidBalance != null : false;
   const prepaidThreshold = student?.prepaidThreshold ?? preferences.lowBalanceThreshold;
+  const prepaidRate = student ? getStudentHourlyRate(student, enrollments) : 0;
+  const sessionsRemaining = student ? getPrepaidClassesRemaining(student, enrollments) : null;
   // The Prepaid tab only exists for tracked students; if tracking was removed
   // elsewhere while the tab was active, fall back to Overview.
   const visibleTab = activeTab === 'prepaid' && !isPrepaidTracked ? 'overview' : activeTab;
@@ -303,23 +344,200 @@ export function StudentDetailView() {
     }
   };
 
+  const openBalanceEditor = () => {
+    if (!student) return;
+    setNewBalance(String(student.prepaidBalance ?? 0));
+    setAdjustmentReason('');
+    setBalanceEditorOpen(true);
+  };
+
+  const handleBalanceSave = async () => {
+    if (!student) return;
+    const nextBalance = Number(newBalance);
+    if (newBalance.trim() === '' || !Number.isFinite(nextBalance) || nextBalance < 0) {
+      toast.error('Enter a valid balance of zero or more');
+      return;
+    }
+
+    const delta = Math.round((nextBalance - (student.prepaidBalance ?? 0)) * 100) / 100;
+    if (delta === 0) {
+      setBalanceEditorOpen(false);
+      return;
+    }
+
+    setBalanceSaving(true);
+    try {
+      await updateStudent(student.id, { prepaidBalance: nextBalance });
+      await insertPayment({
+        enrollmentId: '',
+        studentId: student.id,
+        amount: delta,
+        paymentDate: todayStr(),
+        paymentMethod: 'Other',
+        notes: adjustmentReason.trim()
+          ? `${PREPAID_ADJUSTMENT_NOTE} — ${adjustmentReason.trim()}`
+          : PREPAID_ADJUSTMENT_NOTE,
+      });
+      await syncStudentLowBalanceReminder({ ...student, prepaidBalance: nextBalance }, nextBalance);
+      await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
+      setBalanceEditorOpen(false);
+      toast.success(`Balance set to ${formatCurrency(nextBalance)}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update prepaid balance');
+    } finally {
+      setBalanceSaving(false);
+    }
+  };
+
+  const handleRemovePrepaid = async () => {
+    if (!student) return;
+    if (
+      !confirm(
+        `Remove prepaid tracking for ${student.name}?\n\nThe balance and alert threshold will be cleared. This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    setBalanceSaving(true);
+    try {
+      await updateStudent(student.id, { prepaidBalance: null, prepaidThreshold: null });
+      await clearStudentLowBalanceReminder(student.id);
+      setBalanceEditorOpen(false);
+      toast.success('Prepaid tracking removed');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to remove prepaid tracking');
+    } finally {
+      setBalanceSaving(false);
+    }
+  };
+
+  const openPaymentEditor = (payment: Payment) => {
+    setEditingPayment(payment);
+    setPaymentEditAmount(String(payment.amount));
+    setPaymentEditDate(payment.paymentDate);
+    setPaymentEditNote(prepaidNoteDetail(payment.notes));
+  };
+
+  const handlePaymentSave = async () => {
+    if (!student || !editingPayment) return;
+    const amount = Number(paymentEditAmount);
+    if (!Number.isFinite(amount) || amount === 0) {
+      toast.error('Enter a non-zero amount');
+      return;
+    }
+    if (!paymentEditDate) {
+      toast.error('Choose a date');
+      return;
+    }
+
+    const isAdjustment = editingPayment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE);
+    if (!isAdjustment && amount <= 0) {
+      toast.error('Top-up amount must be greater than zero');
+      return;
+    }
+
+    const nextBalance =
+      Math.round(((student.prepaidBalance ?? 0) + (amount - editingPayment.amount)) * 100) / 100;
+    if (
+      nextBalance < 0 &&
+      !confirm(
+        `This would make ${student.name}'s balance ${formatCurrency(nextBalance)} because some of this entry has already been used. Continue?`
+      )
+    ) {
+      return;
+    }
+
+    const prefix = isAdjustment ? PREPAID_ADJUSTMENT_NOTE : PREPAID_TOP_UP_NOTE;
+    const detail = paymentEditNote.trim();
+    setPaymentSaving(true);
+    try {
+      await updatePayment(editingPayment.id, {
+        amount,
+        paymentDate: paymentEditDate,
+        notes: detail ? `${prefix} — ${detail}` : prefix,
+      });
+      await updateStudent(student.id, { prepaidBalance: nextBalance });
+      await syncStudentLowBalanceReminder({ ...student, prepaidBalance: nextBalance }, nextBalance);
+      await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
+      setEditingPayment(null);
+      toast.success('Prepaid history entry updated');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update history entry');
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
+
+  const handlePaymentDelete = async (payment: Payment) => {
+    if (!student) return;
+    const isAdjustment = payment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE);
+    const label = isAdjustment ? 'adjustment' : 'top-up';
+    const nextBalance =
+      Math.round(((student.prepaidBalance ?? 0) - payment.amount) * 100) / 100;
+    const warning =
+      nextBalance < 0
+        ? `\n\nThis would make ${student.name}'s balance ${formatCurrency(nextBalance)} because some of this entry has already been used. Continue?`
+        : '';
+
+    if (!confirm(`Delete this ${label} of ${formatMoney(Math.abs(payment.amount), currency)}?${warning}`)) {
+      return;
+    }
+
+    setPaymentSaving(true);
+    try {
+      await deletePayment(payment.id);
+      await updateStudent(student.id, { prepaidBalance: nextBalance });
+      await syncStudentLowBalanceReminder({ ...student, prepaidBalance: nextBalance }, nextBalance);
+      await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
+      toast.success('Prepaid history entry deleted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete history entry');
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
+
   // Compact ledger: top-ups from ck_payments, deductions from completed
   // sessions flagged prepaid_deducted. Newest first.
   const prepaidHistory = useMemo(() => {
     if (!student) return [];
-    const topUps = payments
-      .filter((p) => p.studentId === student.id && p.notes === PREPAID_TOP_UP_NOTE)
-      .map((p) => ({ date: p.paymentDate, amount: p.amount, label: 'Top-up' }));
-    const deductions = studentSessions
+    const paymentEntries = payments
       .filter(
-        (s) => s.studentId === student.id && s.prepaidDeducted && s.status === 'completed' && s.totalCharge != null
+        (payment) =>
+          payment.studentId === student.id &&
+          !payment.enrollmentId &&
+          (payment.notes === PREPAID_TOP_UP_NOTE ||
+            payment.notes?.startsWith(`${PREPAID_TOP_UP_NOTE} — `) ||
+            payment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE))
       )
-      .map((s) => ({
-        date: s.actualDate ?? s.plannedDate,
-        amount: -(s.totalCharge ?? 0),
-        label: 'Session deduction',
+      .map((payment) => ({
+        id: payment.id,
+        date: payment.paymentDate,
+        amount: payment.amount,
+        label: payment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE)
+          ? 'Adjustment'
+          : 'Top-up',
+        detail: prepaidNoteDetail(payment.notes),
+        payment,
       }));
-    return [...topUps, ...deductions].sort((a, b) => b.date.localeCompare(a.date));
+    const deductionEntries = studentSessions
+      .filter(
+        (session) =>
+          session.studentId === student.id &&
+          session.prepaidDeducted &&
+          session.status === 'completed' &&
+          session.totalCharge != null
+      )
+      .map((session) => ({
+        id: session.id,
+        date: session.actualDate ?? session.plannedDate,
+        amount: -(session.totalCharge ?? 0),
+        label: 'Session deduction',
+        detail: '',
+        payment: undefined as Payment | undefined,
+      }));
+    return [...paymentEntries, ...deductionEntries].sort((a, b) => b.date.localeCompare(a.date));
   }, [student, payments, studentSessions]);
 
   // 1-on-1 payments link via student_id with no enrollment; enrollment-linked
@@ -901,25 +1119,48 @@ export function StudentDetailView() {
                   Alert threshold: {formatMoney(prepaidThreshold, currency)}
                   {student.prepaidThreshold == null && ' (global default)'}
                 </p>
+                <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">
+                  {sessionsRemaining == null
+                    ? 'Set an hourly rate to see sessions remaining.'
+                    : `≈ ${sessionsRemaining} ${sessionsRemaining === 1 ? 'session' : 'sessions'} remaining at ${formatCurrency(prepaidRate)}/hr`}
+                </p>
               </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={topUpAmount}
-                  onChange={(e) => setTopUpAmount(e.target.value)}
-                  placeholder={`Amount (${currency})`}
-                  className="w-full sm:w-36 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-                <button
-                  type="button"
-                  onClick={handlePrepaidTopUp}
-                  disabled={topUpPending}
-                  className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-                >
-                  {topUpPending ? 'Saving…' : '+ Top up'}
-                </button>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={topUpAmount}
+                    onChange={(e) => setTopUpAmount(e.target.value)}
+                    placeholder={`Amount (${currency})`}
+                    className="w-full sm:w-36 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handlePrepaidTopUp}
+                    disabled={topUpPending}
+                    className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                  >
+                    {topUpPending ? 'Saving…' : '+ Top up'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2 sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={openBalanceEditor}
+                    className="rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-gray-200 hover:border-[var(--accent)] transition-colors"
+                  >
+                    Edit balance
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRemovePrepaid}
+                    className="rounded-lg border border-red-200 dark:border-red-900 bg-white dark:bg-gray-800 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                  >
+                    Remove prepaid tracking
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -930,17 +1171,47 @@ export function StudentDetailView() {
               <p className="text-sm text-slate-500 dark:text-gray-400">No top-ups or deductions yet.</p>
             ) : (
               <ul className="divide-y divide-slate-200 dark:divide-gray-700">
-                {prepaidHistory.map((entry, index) => (
-                  <li key={`${entry.date}-${index}`} className="flex items-center justify-between gap-3 py-2 text-sm">
-                    <span className="text-slate-600 dark:text-gray-400">
+                {prepaidHistory.map((entry) => (
+                  <li key={entry.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="min-w-0 text-slate-600 dark:text-gray-400">
                       {entry.date} · {entry.label}
+                      {entry.detail && (
+                        <span className="block truncate text-xs text-slate-400 dark:text-gray-500">
+                          {entry.detail}
+                        </span>
+                      )}
                     </span>
-                    <span
-                      className={`font-medium ${
-                        entry.amount >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
-                      }`}
-                    >
-                      {entry.amount >= 0 ? '+' : '−'}{formatMoney(Math.abs(entry.amount), currency)}
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`font-medium ${
+                          entry.amount >= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-red-600 dark:text-red-400'
+                        }`}
+                      >
+                        {entry.amount >= 0 ? '+' : '−'}
+                        {formatMoney(Math.abs(entry.amount), currency)}
+                      </span>
+                      {entry.payment && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openPaymentEditor(entry.payment!)}
+                            className="rounded p-1 text-slate-400 hover:text-[var(--accent)] hover:bg-slate-100 dark:hover:bg-gray-700"
+                            aria-label={`Edit ${entry.label}`}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handlePaymentDelete(entry.payment!)}
+                            className="rounded p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-gray-700"
+                            aria-label={`Delete ${entry.label}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -1310,6 +1581,196 @@ export function StudentDetailView() {
                 <button
                   type="button"
                   onClick={() => setPaymentModalOpen(false)}
+                  className="flex-1 bg-white hover:bg-slate-50 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-300 border border-slate-300 dark:border-gray-600 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Prepaid Balance Modal */}
+      {balanceEditorOpen && student && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg w-full max-w-md">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
+                Edit Prepaid Balance
+              </h2>
+              <button
+                type="button"
+                onClick={() => setBalanceEditorOpen(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 text-xl leading-none"
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleBalanceSave();
+              }}
+              className="p-6 space-y-4"
+            >
+              <div className="rounded-lg bg-slate-50 dark:bg-gray-900/50 p-3 text-xs text-slate-600 dark:text-gray-300 space-y-1">
+                <p>Current balance: {formatCurrency(student.prepaidBalance ?? 0)}</p>
+                <p>
+                  Rate: {formatCurrency(prepaidRate)}/hr · ≈{' '}
+                  {sessionsRemaining ?? 0} {sessionsRemaining === 1 ? 'session' : 'sessions'} remaining
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">
+                  New balance ({currency})
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={newBalance}
+                  onChange={(event) => setNewBalance(event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  required
+                />
+              </div>
+              {prepaidRate > 0 && (
+                <div>
+                  <p className="text-xs font-medium text-slate-600 dark:text-gray-300 mb-2">
+                    Quick deductions from current balance
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {[1, 2, 3].map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() =>
+                          setNewBalance(
+                            String(
+                              Math.max(
+                                0,
+                                Math.round(
+                                  ((student.prepaidBalance ?? 0) - count * prepaidRate) * 100
+                                ) / 100
+                              )
+                            )
+                          )
+                        }
+                        className="rounded-lg border border-slate-300 dark:border-gray-600 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-gray-200 hover:border-[var(--accent)] transition-colors"
+                      >
+                        −{count} {count === 1 ? 'session' : 'sessions'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">
+                  Reason <span className="text-xs font-normal text-slate-500">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={adjustmentReason}
+                  onChange={(event) => setAdjustmentReason(event.target.value)}
+                  placeholder="e.g. Correct classes taught before prepaid tracking"
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={balanceSaving}
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                >
+                  {balanceSaving ? 'Saving…' : 'Save balance'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBalanceEditorOpen(false)}
+                  className="flex-1 bg-white hover:bg-slate-50 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-300 border border-slate-300 dark:border-gray-600 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Prepaid History Entry Modal */}
+      {editingPayment && student && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg w-full max-w-md">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
+                Edit {editingPayment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE) ? 'Adjustment' : 'Top-up'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingPayment(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 text-xl leading-none"
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handlePaymentSave();
+              }}
+              className="p-6 space-y-4"
+            >
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">
+                  Amount ({currency})
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={paymentEditAmount}
+                  onChange={(event) => setPaymentEditAmount(event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  value={paymentEditDate}
+                  onChange={(event) => setPaymentEditDate(event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">
+                  Note
+                </label>
+                <input
+                  type="text"
+                  value={paymentEditNote}
+                  onChange={(event) => setPaymentEditNote(event.target.value)}
+                  placeholder="Optional detail"
+                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={paymentSaving}
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                >
+                  {paymentSaving ? 'Saving…' : 'Save entry'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingPayment(null)}
                   className="flex-1 bg-white hover:bg-slate-50 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-300 border border-slate-300 dark:border-gray-600 text-sm font-medium px-4 py-2 rounded-lg transition-colors"
                 >
                   Cancel

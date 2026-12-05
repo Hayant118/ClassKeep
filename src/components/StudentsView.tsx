@@ -14,6 +14,8 @@ import { CURATED_PALETTE, normalizeColor } from '../utils/colors';
 import {
   getPrepaidClassesRemaining,
   getStudentHourlyRate,
+  syncStudentLowBalanceReminder,
+  clearStudentLowBalanceReminder,
 } from '../utils/prepaid';
 import { Button } from './Button';
 
@@ -296,6 +298,7 @@ export function StudentsView() {
   const [familyGroup, setFamilyGroup] = useState('');
   const [trackProgress, setTrackProgress] = useState(true);
   const [prepaidTracked, setPrepaidTracked] = useState(false);
+  const [prepaidBalance, setPrepaidBalance] = useState('');
   const [prepaidThreshold, setPrepaidThreshold] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -345,6 +348,7 @@ export function StudentsView() {
     setFamilyGroup('');
     setTrackProgress(true);
     setPrepaidTracked(false);
+    setPrepaidBalance('');
     setPrepaidThreshold('');
     setDeleteFutureArmed(false);
     setEditingId(null);
@@ -406,10 +410,15 @@ export function StudentsView() {
       if (normalizedColor) updates.color = normalizedColor;
 
       const existing = editingId ? students.find((s) => s.id === editingId) : undefined;
+      let prepaidBalanceValue: number | null = null;
       if (prepaidTracked) {
-        if (!existing || existing.prepaidBalance == null) {
-          updates.prepaidBalance = 0;
+        const balance = parseFloat(prepaidBalance);
+        if (prepaidBalance.trim() === '' || isNaN(balance) || balance < 0) {
+          toast.error('Enter a valid prepaid balance of zero or more');
+          return;
         }
+        prepaidBalanceValue = balance;
+        updates.prepaidBalance = balance;
         const threshold = parseFloat(prepaidThreshold);
         updates.prepaidThreshold =
           prepaidThreshold.trim() === '' || isNaN(threshold) ? null : threshold;
@@ -420,12 +429,23 @@ export function StudentsView() {
 
       if (editingId) {
         await updateStudent(editingId, updates);
+        if (prepaidTracked && existing) {
+          await syncStudentLowBalanceReminder(
+            { ...existing, ...updates },
+            prepaidBalanceValue ?? 0
+          );
+        } else if (!prepaidTracked && existing) {
+          await clearStudentLowBalanceReminder(existing.id);
+        }
         toast.success('Student updated');
       } else {
-        await addStudent({
+        const created = await addStudent({
           ...updates,
           color: normalizedColor,
         } as Omit<Student, 'id' | 'userId' | 'createdAt'>);
+        if (prepaidTracked) {
+          await syncStudentLowBalanceReminder(created, prepaidBalanceValue ?? 0);
+        }
         toast.success('Student added');
       }
       await fetchStudents();
@@ -446,6 +466,7 @@ export function StudentsView() {
     setFamilyGroup(student.familyGroup ?? '');
     setTrackProgress(student.trackProgress ?? true);
     setPrepaidTracked(student.prepaidBalance != null);
+    setPrepaidBalance(student.prepaidBalance != null ? String(student.prepaidBalance) : '');
     setPrepaidThreshold(student.prepaidThreshold != null ? String(student.prepaidThreshold) : '');
     setDeleteFutureArmed(false);
     setIsStudentModalOpen(true);
@@ -1410,20 +1431,36 @@ export function StudentsView() {
             </div>
 
             {prepaidTracked && (
-              <div>
-                <label className="block text-sm font-medium mb-1">
-                  {t.lowThreshold} <span className="text-xs font-normal text-slate-500">{t.blankGlobal}</span>
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={prepaidThreshold}
-                  onChange={(e) => setPrepaidThreshold(e.target.value)}
-                  placeholder={t.useGlobal}
-                  className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm"
-                />
-              </div>
+              <>
+                <div>
+                  <label className="block text-sm font-medium mb-1">
+                    Prepaid balance ({currency})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={prepaidBalance}
+                    onChange={(e) => setPrepaidBalance(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">
+                    {t.lowThreshold} <span className="text-xs font-normal text-slate-500">{t.blankGlobal}</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={prepaidThreshold}
+                    onChange={(e) => setPrepaidThreshold(e.target.value)}
+                    placeholder={t.useGlobal}
+                    className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm"
+                  />
+                </div>
+              </>
             )}
 
             <div>
