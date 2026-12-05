@@ -731,7 +731,7 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
         />
         <SummaryCard
           icon={<CreditCard className="w-5 h-5" />}
-          label="Prepaid Balance Outstanding"
+          label="Prepaid Wallet Balance"
           value={formatCurrency(summary.outstandingPrepaid)}
         />
       </div>
@@ -954,11 +954,6 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
                 const thisYear = getStudentIncomeInPeriod(selectedStudent.studentId, sessions, enrollments, students, classes, periods.year);
                 const completedCount = getStudentSessionCount(selectedStudent.studentId, 'completed', sessions, enrollments);
                 const cancelledCount = getStudentSessionCount(selectedStudent.studentId, 'cancelled', sessions, enrollments);
-                const studentEnrollments = enrollments.filter((e) => e.studentId === selectedStudent.studentId);
-                const prepaidBalance = studentEnrollments
-                  .filter((e) => e.paymentType === 'prepaid')
-                  .reduce((sum, e) => sum + e.prepaidBalance, 0);
-
                 return (
                   <>
                     <div className="flex items-center gap-3">
@@ -990,12 +985,6 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
                         <div className="text-lg font-bold text-slate-900 dark:text-white">{formatCurrency(selectedStudent.averageRate)}</div>
                       </div>
                     </div>
-
-                    {prepaidBalance > 0 && (
-                      <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-sm">
-                        Prepaid balance outstanding: {formatCurrency(prepaidBalance)}
-                      </div>
-                    )}
 
                     <div className="bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700 p-4 shadow-sm">
                       <h3 className="text-base font-semibold text-slate-900 dark:text-white mb-4">6-Month Trend</h3>

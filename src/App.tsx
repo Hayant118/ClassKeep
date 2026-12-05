@@ -249,7 +249,6 @@ function AppContent() {
       leftAt: null,
       customRate: null,
       paymentType: 'monthly_advance',
-      prepaidBalance: 0,
       status: 'active',
     });
 

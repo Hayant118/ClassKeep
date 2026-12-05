@@ -259,7 +259,7 @@ function Modal({
   );
 }
 
-type StudentFilter = 'all' | 'oneOnOne' | 'prepaid' | 'groupOnly' | 'needsAttention';
+type StudentFilter = 'all' | 'oneOnOne' | 'prepaid' | 'groupOnly' | 'needsAttention' | 'archived';
 type StudentSort = 'name' | 'newest' | 'rate' | 'balance';
 
 export function StudentsView() {
@@ -573,7 +573,6 @@ export function StudentsView() {
         leftAt: null,
         customRate: null,
         paymentType: 'monthly_advance',
-        prepaidBalance: 0,
         status: 'active',
       });
       setEnrollPickByClass((prev) => ({ ...prev, [cls.id]: '' }));
@@ -607,7 +606,6 @@ export function StudentsView() {
         leftAt: null,
         customRate: null,
         paymentType: 'monthly_advance',
-        prepaidBalance: 0,
         status: 'active',
       });
       setQuickNameByClass((prev) => ({ ...prev, [cls.id]: '' }));
@@ -693,12 +691,17 @@ export function StudentsView() {
   };
 
   const oneOnOneStudents = useMemo(
-    () => students.filter((s) => !s.isGroupOnly),
+    () => students.filter((s) => !s.isGroupOnly && !s.archivedAt),
     [students]
   );
 
   const groupOnlyStudents = useMemo(
-    () => students.filter((s) => s.isGroupOnly),
+    () => students.filter((s) => s.isGroupOnly && !s.archivedAt),
+    [students]
+  );
+
+  const archivedStudents = useMemo(
+    () => students.filter((s) => s.archivedAt),
     [students]
   );
 
@@ -711,10 +714,10 @@ export function StudentsView() {
 
   const filteredStudents = useMemo(() => {
     let base =
-      filter === 'groupOnly'
+      filter === 'archived'
+        ? archivedStudents
+        : filter === 'groupOnly'
         ? groupOnlyStudents
-        : filter === 'all'
-        ? oneOnOneStudents
         : oneOnOneStudents;
 
     if (filter === 'prepaid') base = base.filter((s) => s.prepaidBalance != null);
@@ -745,7 +748,7 @@ export function StudentsView() {
       });
     }
     return sorted;
-  }, [oneOnOneStudents, groupOnlyStudents, filter, search, sort, enrollments, classes, preferences.lowBalanceThreshold]);
+  }, [oneOnOneStudents, groupOnlyStudents, archivedStudents, filter, search, sort, enrollments, classes, preferences.lowBalanceThreshold]);
 
   const getStudentClassIds = (student: Student) => {
     const ids = new Set<string>();
@@ -877,6 +880,7 @@ export function StudentsView() {
               ['prepaid', t.prepaid],
               ['groupOnly', t.groupOnly],
               ['needsAttention', t.needsAttention],
+              ['archived', 'Archived'],
             ] as [StudentFilter, string][]
           ).map(([key, label]) => (
             <button

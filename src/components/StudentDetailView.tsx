@@ -33,12 +33,13 @@ import type {
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
-  { key: 'prepaid', label: 'Prepaid' },
-  { key: 'courseware', label: 'Courseware' },
-  { key: 'progress', label: 'Progress' },
+  { key: 'learning', label: 'Learning' },
   { key: 'schedule', label: 'Schedule' },
-  { key: 'payments', label: 'Payments' },
+  { key: 'billing', label: 'Billing' },
 ] as const;
+
+type CurriculumFilter = 'active' | 'paused' | 'completed' | 'all';
+type ScheduleView = 'upcoming' | 'history';
 
 type Tab = (typeof TABS)[number]['key'];
 
@@ -47,6 +48,16 @@ function prepaidNoteDetail(notes: string | null | undefined): string {
   const separator = ' — ';
   const index = notes.indexOf(separator);
   return index >= 0 ? notes.slice(index + separator.length) : '';
+}
+
+function curriculumStatusClass(status: CurriculumStatus): string {
+  if (status === 'active') {
+    return 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300';
+  }
+  if (status === 'paused') {
+    return 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300';
+  }
+  return 'bg-slate-100 dark:bg-gray-700 text-slate-600 dark:text-gray-300';
 }
 
 const COLOR_OPTIONS = [
@@ -115,9 +126,9 @@ export function StudentDetailView() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const { students, loading: studentsLoading, updateStudent } = useStudents();
-  const { classes, loading: classesLoading, updateClass } = useClasses();
-  const { enrollments, loading: enrollmentsLoading, updateEnrollment, fetchEnrollments } = useEnrollments();
+  const { students, loading: studentsLoading, updateStudent, deleteStudent } = useStudents();
+  const { classes, loading: classesLoading } = useClasses();
+  const { enrollments, loading: enrollmentsLoading, fetchEnrollments } = useEnrollments();
   const { sessions, loading: sessionsLoading, updateSession, deleteSession, addSession } = useSessions();
   const {
     payments,
@@ -147,6 +158,11 @@ export function StudentDetailView() {
 
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [showColorPicker, setShowColorPicker] = useState(false);
+  const [curriculumFilter, setCurriculumFilter] = useState<CurriculumFilter>('active');
+  const [scheduleView, setScheduleView] = useState<ScheduleView>('upcoming');
+  const [scheduleStatus, setScheduleStatus] = useState<Session['status'] | 'all'>('all');
+  const [studentActionPending, setStudentActionPending] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
 
   // Session modal state
   const [selectedSession, setSelectedSession] = useState<Session | undefined>();
@@ -180,7 +196,7 @@ export function StudentDetailView() {
   const sessionsRemaining = student ? getPrepaidClassesRemaining(student, enrollments) : null;
   // The Prepaid tab only exists for tracked students; if tracking was removed
   // elsewhere while the tab was active, fall back to Overview.
-  const visibleTab = activeTab === 'prepaid' && !isPrepaidTracked ? 'overview' : activeTab;
+  const visibleTab = activeTab;
   const studentEnrollments = useMemo(
     () => enrollments.filter((e) => e.studentId === id),
     [enrollments, id]
@@ -190,6 +206,10 @@ export function StudentDetailView() {
     [studentEnrollments]
   );
   const enrollmentIdsKey = enrollmentIds.join(',');
+
+  useEffect(() => {
+    if (student?.name) setNameDraft(student.name);
+  }, [student?.id, student?.name]);
 
   useEffect(() => {
     if (!id) return;
@@ -206,9 +226,25 @@ export function StudentDetailView() {
   }, [sessions, studentEnrollments, student]);
 
   const upcomingSessions = useMemo(
-    () => studentSessions.filter((s) => s.plannedDate >= todayStr()),
+    () =>
+      studentSessions.filter(
+        (session) =>
+          session.plannedDate >= todayStr() &&
+          (session.status === 'scheduled' || session.status === 'moved')
+      ),
     [studentSessions]
   );
+
+  const scheduleSessions = useMemo(() => {
+    const today = todayStr();
+    return studentSessions.filter((session) => {
+      const isUpcoming = session.plannedDate >= today && session.status !== 'cancelled' && session.status !== 'holiday';
+      if (scheduleView === 'upcoming' && !isUpcoming) return false;
+      if (scheduleView === 'history' && isUpcoming) return false;
+      if (scheduleStatus !== 'all' && session.status !== scheduleStatus) return false;
+      return true;
+    });
+  }, [studentSessions, scheduleView, scheduleStatus]);
 
   useEffect(() => {
     if (!id) return;
@@ -219,21 +255,27 @@ export function StudentDetailView() {
   const getCurriculumTitle = (curriculumId: string): string =>
     curricula.find((c) => c.id === curriculumId)?.title ?? 'Unknown curriculum';
 
-  // Active individual curricula for this student…
-  const activeStudentCurricula = useMemo(
-    () => studentCurricula.filter((sc) => sc.studentId === id && sc.status === 'active'),
+  const studentCurriculaForStudent = useMemo(
+    () => studentCurricula.filter((link) => link.studentId === id),
     [studentCurricula, id]
   );
 
-  // …plus active group curricula from their enrolled classes (shown in blue).
-  const activeClassCurricula = useMemo(() => {
+  const classCurriculaForStudent = useMemo(() => {
     const enrolledClassIds = new Set(
-      studentEnrollments.filter((e) => e.status === 'active').map((e) => e.classId)
+      studentEnrollments.filter((enrollment) => enrollment.status === 'active').map((enrollment) => enrollment.classId)
     );
-    return classCurricula.filter(
-      (cc) => enrolledClassIds.has(cc.classId) && cc.status === 'active'
-    );
+    return classCurricula.filter((link) => enrolledClassIds.has(link.classId));
   }, [classCurricula, studentEnrollments]);
+
+  const matchesCurriculumFilter = (status: CurriculumStatus) =>
+    curriculumFilter === 'all' || status === curriculumFilter;
+
+  const filteredStudentCurricula = studentCurriculaForStudent.filter((link) =>
+    matchesCurriculumFilter(link.status)
+  );
+  const filteredClassCurricula = classCurriculaForStudent.filter((link) =>
+    matchesCurriculumFilter(link.status)
+  );
 
   const recentLessonLogs = useMemo(
     () =>
@@ -261,12 +303,39 @@ export function StudentDetailView() {
     }
   };
 
-  const handleUpdateClass = async (classId: string, updates: Partial<Class>) => {
+  const handleArchiveToggle = async () => {
+    if (!student) return;
+    setStudentActionPending(true);
     try {
-      await updateClass(classId, updates);
-      toast.success('Courseware updated');
+      const archived = !student.archivedAt;
+      await updateStudent(student.id, { archivedAt: archived ? new Date().toISOString() : null });
+      toast.success(archived ? `${student.name} archived` : `${student.name} restored`);
+      if (archived) navigate('/students');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update class');
+      toast.error(err instanceof Error ? err.message : 'Failed to update student');
+    } finally {
+      setStudentActionPending(false);
+    }
+  };
+
+  const handleDeleteStudent = async () => {
+    if (!student) return;
+    if (
+      !confirm(
+        `Permanently delete ${student.name}?\n\nStudents with session history cannot be deleted. Archive them instead to keep billing history intact.`
+      )
+    ) {
+      return;
+    }
+    setStudentActionPending(true);
+    try {
+      await deleteStudent(student.id);
+      toast.success(`${student.name} deleted`);
+      navigate('/students');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete student');
+    } finally {
+      setStudentActionPending(false);
     }
   };
 
@@ -298,13 +367,6 @@ export function StudentDetailView() {
         paymentMethod,
         notes: paymentNotes.trim(),
       });
-
-      const enrollment = studentEnrollments.find((e) => e.id === paymentEnrollmentId);
-      if (enrollment && enrollment.paymentType === 'prepaid') {
-        await updateEnrollment(paymentEnrollmentId, {
-          prepaidBalance: enrollment.prepaidBalance + amount,
-        });
-      }
 
       toast.success('Payment recorded');
       setPaymentModalOpen(false);
@@ -540,10 +602,19 @@ export function StudentDetailView() {
     return [...paymentEntries, ...deductionEntries].sort((a, b) => b.date.localeCompare(a.date));
   }, [student, payments, studentSessions]);
 
-  // 1-on-1 payments link via student_id with no enrollment; enrollment-linked
-  // payments are listed under their class card in the Payments tab.
+  // 1-on-1 payments link via student_id with no enrollment. Wallet movements
+  // are shown in the prepaid ledger instead of here.
   const soloPayments = useMemo(
-    () => payments.filter((p) => p.studentId === student?.id && !p.enrollmentId),
+    () =>
+      payments.filter((payment) => {
+        if (payment.studentId !== student?.id || payment.enrollmentId) return false;
+        const notes = payment.notes ?? '';
+        return !(
+          notes === PREPAID_TOP_UP_NOTE ||
+          notes.startsWith(`${PREPAID_TOP_UP_NOTE} — `) ||
+          notes.startsWith(PREPAID_ADJUSTMENT_NOTE)
+        );
+      }),
     [payments, student]
   );
 
@@ -689,61 +760,134 @@ export function StudentDetailView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate('/students')}
-            className="text-slate-500 hover:text-slate-700 dark:text-gray-400 dark:hover:text-gray-200 text-sm"
-          >
-            ← Back
-          </button>
-          <div className="relative">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-center gap-3">
             <button
-              type="button"
-              onClick={() => setShowColorPicker((v) => !v)}
-              className="w-8 h-8 rounded-full border-2 border-white dark:border-gray-800 shadow-sm ring-2 ring-slate-200 dark:ring-gray-600"
-              style={{ backgroundColor: student.color || '#6366f1' }}
-              aria-label="Change color"
-            />
-            {showColorPicker && (
-              <div className="absolute top-10 left-0 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-slate-200 dark:border-gray-700 p-2 flex flex-wrap gap-2 w-40">
-                {COLOR_OPTIONS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => {
-                      handleUpdateStudent({ color });
-                      setShowColorPicker(false);
-                    }}
-                    className="w-6 h-6 rounded-full border border-slate-200 dark:border-gray-600"
-                    style={{ backgroundColor: color }}
-                    aria-label={`Select color ${color}`}
-                  />
-                ))}
-              </div>
+              onClick={() => navigate('/students')}
+              className="text-slate-500 hover:text-slate-700 dark:text-gray-400 dark:hover:text-gray-200 text-sm"
+            >
+              ← Back
+            </button>
+            {student.archivedAt && (
+              <span className="rounded-full bg-slate-100 dark:bg-gray-700 px-2 py-0.5 text-xs font-medium text-slate-600 dark:text-gray-300">
+                Archived
+              </span>
             )}
           </div>
-          <input
-            type="text"
-            defaultValue={student.name}
-            onBlur={(e) => {
-              if (e.target.value.trim() && e.target.value.trim() !== student.name) {
-                handleUpdateStudent({ name: e.target.value.trim() });
-              }
-            }}
-            className="text-2xl font-bold text-slate-900 dark:text-gray-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-gray-600 focus:border-indigo-500 focus:outline-none px-1"
-          />
+
+          <div className="mt-3 flex items-center gap-3">
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowColorPicker((value) => !value)}
+                className="w-10 h-10 rounded-full border-2 border-white dark:border-gray-800 shadow-sm ring-2 ring-slate-200 dark:ring-gray-600"
+                style={{ backgroundColor: student.color || '#6366f1' }}
+                aria-label="Change color"
+              />
+              {showColorPicker && (
+                <div className="absolute top-12 left-0 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-slate-200 dark:border-gray-700 p-2 flex flex-wrap gap-2 w-40">
+                  {COLOR_OPTIONS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => {
+                        handleUpdateStudent({ color });
+                        setShowColorPicker(false);
+                      }}
+                      className="w-6 h-6 rounded-full border border-slate-200 dark:border-gray-600"
+                      style={{ backgroundColor: color }}
+                      aria-label={`Select color ${color}`}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={nameDraft}
+                  onChange={(event) => setNameDraft(event.target.value)}
+                  className="text-2xl font-bold text-slate-900 dark:text-gray-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-gray-600 focus:border-[var(--accent)] focus:outline-none px-1 min-w-0"
+                  aria-label="Student name"
+                />
+                {nameDraft.trim() && nameDraft.trim() !== student.name && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateStudent({ name: nameDraft.trim() })}
+                      className="rounded-lg bg-[var(--accent)] text-white px-3 py-1 text-xs font-medium"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNameDraft(student.name)}
+                      className="rounded-lg border border-slate-300 dark:border-gray-600 px-3 py-1 text-xs font-medium text-slate-600 dark:text-gray-300"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-gray-400">
+                {student.familyGroup && <span>Family: {student.familyGroup}</span>}
+                {student.isGroupOnly && <span>Group-class student</span>}
+                {isPrepaidTracked && <span>Prepaid wallet</span>}
+                <span>Rate: {formatCurrency(student.defaultRate)}/hr</span>
+              </div>
+            </div>
+          </div>
         </div>
 
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => openSessionModal()}
+            className="rounded-lg bg-[var(--accent)] text-white px-3 py-2 text-sm font-medium hover:opacity-90"
+          >
+            Add session
+          </button>
+          {isPrepaidTracked && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('billing')}
+              className="rounded-lg border border-slate-300 dark:border-gray-600 px-3 py-2 text-sm font-medium text-slate-700 dark:text-gray-200 hover:bg-slate-50 dark:hover:bg-gray-700"
+            >
+              Top up
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleArchiveToggle}
+            disabled={studentActionPending}
+            className="rounded-lg border border-slate-300 dark:border-gray-600 px-3 py-2 text-sm font-medium text-slate-700 dark:text-gray-200 hover:bg-slate-50 dark:hover:bg-gray-700 disabled:opacity-50"
+          >
+            {student.archivedAt ? 'Restore' : 'Archive'}
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteStudent}
+            disabled={studentActionPending}
+            className="rounded-lg border border-red-200 dark:border-red-900 px-3 py-2 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-2">
         <div className="flex gap-2 overflow-x-auto whitespace-nowrap pb-1">
-          {TABS.filter((tab) => tab.key !== 'prepaid' || isPrepaidTracked).map((tab) => (
+          {TABS.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
               className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors shrink-0 ${
                 visibleTab === tab.key
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-white dark:bg-gray-800 text-slate-600 dark:text-gray-400 hover:bg-slate-50 dark:hover:bg-gray-700 border border-slate-200 dark:border-gray-700'
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'text-slate-600 dark:text-gray-400 hover:bg-slate-50 dark:hover:bg-gray-700'
               }`}
             >
               {tab.label}
@@ -811,8 +955,6 @@ export function StudentDetailView() {
                 {studentEnrollments.map((enrollment) => {
                   const cls = getClass(enrollment.classId);
                   const rate = getEnrollmentRate(enrollment, student);
-                  const lowBalance =
-                    enrollment.paymentType === 'prepaid' && rate > 0 && enrollment.prepaidBalance < 2 * rate;
                   return (
                     <div
                       key={enrollment.id}
@@ -823,19 +965,6 @@ export function StudentDetailView() {
                         <div className="text-sm text-slate-500 dark:text-gray-400 mt-1">
                           {paymentTypeLabel(enrollment.paymentType)} • Rate: {formatCurrency(rate)}
                         </div>
-                        {enrollment.paymentType === 'prepaid' && (
-                          <div className="text-sm mt-1 text-slate-900 dark:text-gray-100">
-                            Balance:{' '}
-                            <span className={enrollment.prepaidBalance < 0 ? 'text-red-600 font-medium' : 'font-medium'}>
-                              {formatCurrency(enrollment.prepaidBalance)}
-                            </span>
-                          </div>
-                        )}
-                        {lowBalance && (
-                          <div className="mt-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded px-2 py-1 inline-block">
-                            Low balance — less than 2 sessions remaining
-                          </div>
-                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span
@@ -850,7 +979,7 @@ export function StudentDetailView() {
                           {enrollment.status}
                         </span>
                         <button
-                          onClick={() => setActiveTab('payments')}
+                          onClick={() => setActiveTab('billing')}
                           className="text-sm text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 px-2 py-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-colors"
                         >
                           Payments
@@ -890,84 +1019,62 @@ export function StudentDetailView() {
         </div>
       )}
 
-      {/* Courseware */}
-      {visibleTab === 'courseware' && (
-        <div className="space-y-6">
-          {studentEnrollments.length === 0 ? (
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6 text-slate-500 dark:text-gray-400">
-              No enrollments yet.
-            </div>
-          ) : (
-            studentEnrollments.map((enrollment) => {
-              const cls = getClass(enrollment.classId);
-              if (!cls) return null;
-              return (
-                <div
-                  key={enrollment.id}
-                  className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6"
-                >
-                  <h3 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">{cls.name}</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Textbook</label>
-                      <input
-                        type="text"
-                        defaultValue={cls.textbook}
-                        onBlur={(e) => handleUpdateClass(cls.id, { textbook: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Current Unit</label>
-                      <input
-                        type="text"
-                        defaultValue={cls.currentUnit}
-                        onBlur={(e) => handleUpdateClass(cls.id, { currentUnit: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      )}
-
-      {/* Progress */}
-      {visibleTab === 'progress' && (
+      {/* Learning */}
+      {visibleTab === 'learning' && (
         <div className="space-y-6">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Progress</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Learning</h2>
               <button
                 onClick={openAssignModal}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition-colors"
+                className="bg-[var(--accent)] hover:opacity-90 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition-opacity"
               >
                 + Assign Curriculum
               </button>
             </div>
-            {activeStudentCurricula.length === 0 && activeClassCurricula.length === 0 ? (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {(['active', 'paused', 'completed', 'all'] as CurriculumFilter[]).map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => setCurriculumFilter(filter)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium capitalize border transition-colors ${
+                    curriculumFilter === filter
+                      ? 'bg-[var(--accent)] text-white border-transparent'
+                      : 'border-slate-200 dark:border-gray-600 text-slate-600 dark:text-gray-300'
+                  }`}
+                >
+                  {filter}
+                </button>
+              ))}
+            </div>
+            {filteredStudentCurricula.length === 0 && filteredClassCurricula.length === 0 ? (
               <div className="text-center py-6">
-                <p className="text-sm text-slate-500 dark:text-gray-400 mb-3">No active curricula yet.</p>
+                <p className="text-sm text-slate-500 dark:text-gray-400 mb-3">
+                  No {curriculumFilter === 'all' ? '' : curriculumFilter} curricula yet.
+                </p>
                 <button
                   onClick={openAssignModal}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                  className="bg-[var(--accent)] hover:opacity-90 text-white text-sm font-medium px-4 py-2 rounded-lg transition-opacity"
                 >
                   Assign curriculum
                 </button>
               </div>
             ) : (
               <div className="space-y-4">
-                {activeClassCurricula.map((cc) => (
+                {filteredClassCurricula.map((cc) => (
                   <div key={cc.id} className="border border-slate-200 dark:border-gray-700 rounded-lg p-4">
-                    <div className="h-1.5 rounded-full bg-blue-100 dark:bg-blue-900/30 mb-3">
-                      <div className="h-full rounded-full bg-blue-500" style={{ width: '100%' }} />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-slate-900 dark:text-gray-100">
-                        {getCurriculumTitle(cc.curriculumId)}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="font-medium text-slate-900 dark:text-gray-100">
+                          {getCurriculumTitle(cc.curriculumId)}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${curriculumStatusClass(cc.status)}`}
+                        >
+                          {cc.status}
+                        </span>
+                      </div>
                       <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
                         Group · {getClass(cc.classId)?.name ?? 'Class'}
                       </span>
@@ -976,24 +1083,31 @@ export function StudentDetailView() {
                       {cc.currentPosition ?? '—'}
                       {cc.nextUp && <span className="text-slate-400 dark:text-gray-500"> → {cc.nextUp}</span>}
                     </div>
+                    <p className="mt-1 text-[11px] text-slate-400 dark:text-gray-500">
+                      Managed in the class curriculum
+                    </p>
                   </div>
                 ))}
-                {activeStudentCurricula.map((sc) => (
+                {filteredStudentCurricula.map((sc) => (
                   <div key={sc.id} className="border border-slate-200 dark:border-gray-700 rounded-lg p-4">
-                    <div className="h-1.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 mb-3">
-                      <div className="h-full rounded-full bg-emerald-500" style={{ width: '100%' }} />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-slate-900 dark:text-gray-100">
-                        {getCurriculumTitle(sc.curriculumId)}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="font-medium text-slate-900 dark:text-gray-100">
+                          {getCurriculumTitle(sc.curriculumId)}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${curriculumStatusClass(sc.status)}`}
+                        >
+                          {sc.status}
+                        </span>
+                      </div>
                       <span className="flex items-center gap-2">
                         <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">
                           Individual
                         </span>
                         <button
                           onClick={() => openEditCurriculum(sc)}
-                          className="text-xs text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 px-2 py-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-colors"
+                          className="text-xs text-[var(--accent)] hover:underline px-2 py-1 rounded"
                         >
                           Edit
                         </button>
@@ -1049,18 +1163,53 @@ export function StudentDetailView() {
       {/* Schedule */}
       {visibleTab === 'schedule' && (
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Schedule</h2>
             <button
               onClick={() => openSessionModal()}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition-colors"
+              className="bg-[var(--accent)] hover:opacity-90 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition-opacity"
             >
               + Add Session
             </button>
           </div>
 
-          {studentSessions.length === 0 ? (
-            <p className="text-slate-500 dark:text-gray-400 text-sm">No sessions yet.</p>
+          <div className="mb-4 space-y-2">
+            <div className="flex gap-2">
+              {(['upcoming', 'history'] as ScheduleView[]).map((view) => (
+                <button
+                  key={view}
+                  type="button"
+                  onClick={() => setScheduleView(view)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium capitalize border transition-colors ${
+                    scheduleView === view
+                      ? 'bg-[var(--accent)] text-white border-transparent'
+                      : 'border-slate-200 dark:border-gray-600 text-slate-600 dark:text-gray-300'
+                  }`}
+                >
+                  {view}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(['all', 'scheduled', 'completed', 'moved', 'cancelled', 'holiday'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setScheduleStatus(status)}
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize border transition-colors ${
+                    scheduleStatus === status
+                      ? 'bg-slate-800 text-white border-transparent dark:bg-gray-200 dark:text-gray-900'
+                      : 'border-slate-200 dark:border-gray-600 text-slate-500 dark:text-gray-400'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {scheduleSessions.length === 0 ? (
+            <p className="text-slate-500 dark:text-gray-400 text-sm">No sessions match these filters.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
@@ -1075,7 +1224,7 @@ export function StudentDetailView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-gray-700 text-slate-900 dark:text-gray-100">
-                  {studentSessions.map((session) => (
+                  {scheduleSessions.map((session) => (
                     <tr
                       key={session.id}
                       onClick={() => openSessionModal(session)}
@@ -1100,7 +1249,7 @@ export function StudentDetailView() {
 
       {/* Payments */}
       {/* Prepaid */}
-      {visibleTab === 'prepaid' && student && (
+      {visibleTab === 'billing' && student && isPrepaidTracked && (
         <div className="space-y-6">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -1221,7 +1370,7 @@ export function StudentDetailView() {
         </div>
       )}
 
-      {visibleTab === 'payments' && student && (
+      {visibleTab === 'billing' && student && (
         <div className="space-y-6">
           {studentEnrollments.map((enrollment) => {
             const cls = getClass(enrollment.classId);
@@ -1232,13 +1381,12 @@ export function StudentDetailView() {
             const totalPaid = enrollmentPayments
               .filter((p) => p.notes !== PREPAID_TOP_UP_NOTE)
               .reduce((sum, p) => sum + p.amount, 0);
-            // Sessions already paid via a tracked prepaid balance are not owed.
+            // Sessions already deducted from the prepaid wallet are not owed.
             const completedSessions = studentSessions.filter(
               (s) => s.classId === enrollment.classId && s.status === 'completed' && !s.prepaidDeducted
             );
             const totalCompletedCharge = completedSessions.reduce((sum, s) => sum + getSessionCharge(s), 0);
             const owed = totalCompletedCharge - totalPaid;
-            const lowBalance = enrollment.paymentType === 'prepaid' && rate > 0 && enrollment.prepaidBalance < 2 * rate;
 
             return (
               <div key={enrollment.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
@@ -1256,24 +1404,6 @@ export function StudentDetailView() {
                     + Add Payment
                   </button>
                 </div>
-
-                {enrollment.paymentType === 'prepaid' && (
-                  <div className="mb-4">
-                    <div className="text-sm text-slate-500 dark:text-gray-400">Prepaid Balance</div>
-                    <div
-                      className={`text-3xl font-bold ${
-                        enrollment.prepaidBalance < 0 ? 'text-red-600' : 'text-slate-900 dark:text-gray-100'
-                      }`}
-                    >
-                      {formatCurrency(enrollment.prepaidBalance)}
-                    </div>
-                    {lowBalance && (
-                      <div className="mt-2 text-sm text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded px-3 py-2">
-                        Balance is below 2 sessions ({formatCurrency(2 * rate)}). Consider topping up.
-                      </div>
-                    )}
-                  </div>
-                )}
 
                 {enrollment.paymentType === 'monthly_advance' && (
                   <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-4">

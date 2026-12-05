@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { TriangleAlert } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { sessionsOverlap } from '../utils/calendar';
 import {
   planStudentPrepaidAdjustment,
@@ -120,48 +119,6 @@ function computeSessionCharge({
   }
 
   return 0;
-}
-
-async function decrementPrepaidBalance(
-  classId: string | undefined,
-  charge: number,
-  enrollments: Enrollment[]
-) {
-  if (!classId || charge <= 0) return;
-  const enrollment = enrollments.find((e) => e.classId === classId && e.status === 'active');
-  if (!enrollment || enrollment.paymentType !== 'prepaid') return;
-
-  const nextBalance = enrollment.prepaidBalance - charge;
-  const { error } = await supabase
-    .from('ck_enrollments')
-    .update({ prepaid_balance: nextBalance })
-    .eq('id', enrollment.id);
-
-  if (error) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to decrement prepaid balance', error);
-  }
-}
-
-async function syncPrepaidBalance(
-  classId: string | undefined,
-  delta: number,
-  enrollments: Enrollment[]
-) {
-  if (!classId || delta === 0) return;
-  const enrollment = enrollments.find((e) => e.classId === classId && e.status === 'active');
-  if (!enrollment || enrollment.paymentType !== 'prepaid') return;
-
-  const nextBalance = enrollment.prepaidBalance + delta;
-  const { error } = await supabase
-    .from('ck_enrollments')
-    .update({ prepaid_balance: nextBalance })
-    .eq('id', enrollment.id);
-
-  if (error) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to update prepaid balance', error);
-  }
 }
 
 export function SessionModal({
@@ -535,7 +492,6 @@ export function SessionModal({
         if (wasCompleted && nowCompleted) {
           const delta = (session?.totalCharge ?? 0) - charge;
           if (Math.abs(delta) > 0.0001) {
-            await syncPrepaidBalance(classId || undefined, delta, enrollments);
             const correction = planStudentPrepaidChargeCorrection(
               session,
               students,
@@ -544,10 +500,6 @@ export function SessionModal({
             );
             if (correction) await applyStudentPrepaidAdjustment(correction, updateStudent);
           }
-        } else if (!wasCompleted && nowCompleted) {
-          await decrementPrepaidBalance(classId || undefined, charge, enrollments);
-        } else if (wasCompleted && !nowCompleted) {
-          await syncPrepaidBalance(classId || undefined, -(session?.totalCharge ?? 0), enrollments);
         }
 
         if (prepaidAdjustment) await applyStudentPrepaidAdjustment(prepaidAdjustment, updateStudent);

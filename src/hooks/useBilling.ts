@@ -121,9 +121,10 @@ export function useBilling(
     const cancelledSessions = sessions.filter((s) => s.status === 'cancelled').length;
     const averageSessionRate = completedSessionsCount > 0 ? totalIncome / completedSessionsCount : 0;
 
-    const outstandingPrepaid = enrollments
-      .filter((enrollment) => enrollment.paymentType === 'prepaid')
-      .reduce((sum, enrollment) => sum + enrollment.prepaidBalance, 0);
+    const outstandingPrepaid = students.reduce(
+      (sum, student) => sum + (student.prepaidBalance ?? 0),
+      0
+    );
 
     const classMetrics: ClassBillingMetrics[] = classes.map((cls) => {
       const classSessions = completedSessions.filter((s) => s.classId === cls.id);

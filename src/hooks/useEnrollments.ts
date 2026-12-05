@@ -12,7 +12,6 @@ function fromDb(row: Record<string, unknown>): Enrollment {
     leftAt: (row.left_at as string | null) ?? null,
     customRate: (row.custom_rate as number | null) ?? null,
     paymentType: (row.payment_type as Enrollment['paymentType']) ?? 'monthly_advance',
-    prepaidBalance: (row.prepaid_balance as number | null) ?? 0,
     status: row.status as 'active' | 'paused' | 'dropped',
     createdAt: row.created_at as string,
   };
@@ -26,7 +25,6 @@ function toDb(en: Partial<Enrollment>): Record<string, unknown> {
   if (en.leftAt !== undefined) map.left_at = en.leftAt;
   if (en.customRate !== undefined) map.custom_rate = en.customRate;
   if (en.paymentType !== undefined) map.payment_type = en.paymentType;
-  if (en.prepaidBalance !== undefined) map.prepaid_balance = en.prepaidBalance;
   if (en.status !== undefined) map.status = en.status;
   return map;
 }

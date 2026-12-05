@@ -164,7 +164,6 @@ export async function checkAndAutoCompleteSessions(
 
   const now = new Date();
   const sessionsToComplete: Session[] = [];
-  const enrollmentBalanceUpdates = new Map<string, number>();
   const studentBalanceChanges = new Map<string, { student: Student; balance: number }>();
   const prepaidDeductedIds = new Set<string>();
 
@@ -179,14 +178,7 @@ export async function checkAndAutoCompleteSessions(
     const charge = computeAutoCompleteCharge(session, enrollments, students);
     sessionsToComplete.push({ ...session, status: 'completed', totalCharge: charge });
 
-    if (session.classId) {
-      const enrollment = enrollments.find(
-        (e) => e.classId === session.classId && e.status === 'active'
-      );
-      if (enrollment && enrollment.paymentType === 'prepaid') {
-        enrollmentBalanceUpdates.set(enrollment.id, enrollment.prepaidBalance - charge);
-      }
-    } else {
+    if (!session.classId) {
       const adjustment = planStudentPrepaidAdjustment(session, students, 'completed', charge);
       if (adjustment) {
         const currentBalance =
@@ -218,16 +210,6 @@ export async function checkAndAutoCompleteSessions(
     .upsert(sessionRows, { onConflict: 'id' });
 
   if (sessionError) throw new Error(sessionError.message);
-
-  if (enrollmentBalanceUpdates.size > 0) {
-    const enrollmentRows = Array.from(enrollmentBalanceUpdates.entries()).map(
-      ([id, prepaidBalance]) => ({ id, prepaid_balance: prepaidBalance })
-    );
-    const { error: enrollmentError } = await supabase
-      .from('ck_enrollments')
-      .upsert(enrollmentRows, { onConflict: 'id' });
-    if (enrollmentError) throw new Error(enrollmentError.message);
-  }
 
   if (studentBalanceChanges.size > 0) {
     for (const { student, balance } of studentBalanceChanges.values()) {

@@ -16,6 +16,8 @@ export interface Student {
   prepaidThreshold?: number | null;
   /** When false, no ck_student_curricula rows are maintained for this student. */
   trackProgress: boolean;
+  /** Archived students are hidden from lists but keep their session history. */
+  archivedAt?: string | null;
   /** Book pinned as the next class; null = infer from the most recent lesson log. */
   nextCurriculumId?: string | null;
   notes: string;
@@ -46,7 +48,6 @@ export interface Enrollment {
   leftAt: string | null;
   customRate: number | null;
   paymentType: 'prepaid' | 'monthly_advance' | 'on_completion';
-  prepaidBalance: number;
   status: 'active' | 'paused' | 'dropped';
   createdAt: string;
 }
