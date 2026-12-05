@@ -461,7 +461,7 @@ function AppContent() {
             path="/courseware"
             element={<CoursewareView sessions={sessions} />}
           />
-          <Route path="/settings" element={<SettingsView />} />
+          <Route path="/settings" element={<SettingsView students={students} />} />
           <Route path="/reminders" element={<RemindersView />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

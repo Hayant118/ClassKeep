@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import type { AccentTheme, CalendarPreferences, ColorPaletteName, LanguagePreference, ThemePreference } from '../types';
+import type { AccentTheme, CalendarPreferences, ColorPaletteName, LanguagePreference, Student, ThemePreference } from '../types';
 import {
   Bell,
   CalendarDays,
   ChevronDown,
+  AlertCircle,
+  Check,
   ClipboardCheck,
   Clock,
   CreditCard,
@@ -13,6 +15,7 @@ import {
   Monitor,
   Moon,
   Palette,
+  Search,
   Sparkles,
   Sun,
 } from 'lucide-react';
@@ -51,6 +54,16 @@ const LANGUAGE_OPTIONS: { value: LanguagePreference; label: string }[] = [
 ];
 
 const CURRENCY_CHIPS = ['¥', '$', '£', '€', 'HK$'];
+
+const SETTING_SECTIONS = [
+  { id: 'settings-appearance', label: 'Appearance' },
+  { id: 'settings-calendar', label: 'Calendar' },
+  { id: 'settings-notifications', label: 'Notifications' },
+  { id: 'settings-billing', label: 'Billing' },
+  { id: 'settings-proposals', label: 'Proposals' },
+  { id: 'settings-data', label: 'Data' },
+  { id: 'settings-features', label: 'Features' },
+] as const;
 
 const SAMPLE_SESSIONS: SessionWithOverlap[] = [
   {
@@ -192,8 +205,8 @@ function rowsToCsv(rows: Record<string, unknown>[]): string {
   return lines.join('\n');
 }
 
-function downloadCsv(filename: string, csv: string) {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+function downloadFile(filename: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -202,6 +215,10 @@ function downloadCsv(filename: string, csv: string) {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+function downloadCsv(filename: string, csv: string) {
+  downloadFile(filename, csv, 'text/csv;charset=utf-8;');
 }
 
 function SegmentedControl<T extends string>({
@@ -248,6 +265,8 @@ function DisclosureSection({
   className = '',
   contentClassName = '',
   icon,
+  id,
+  terms = '',
 }: {
   title: string;
   children: ReactNode;
@@ -255,11 +274,18 @@ function DisclosureSection({
   className?: string;
   contentClassName?: string;
   icon?: ReactNode;
+  id?: string;
+  terms?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <div className={`bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 ${className}`}>
+    <div
+      id={id}
+      data-settings-section="true"
+      data-terms={`${title} ${terms}`.toLowerCase()}
+      className={`scroll-mt-24 bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 ${className}`}
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -283,17 +309,90 @@ function DisclosureSection({
   );
 }
 
-export function SettingsView() {
+export function SettingsView({ students = [] }: { students?: Student[] }) {
   const { preferences, setPreferences, error: prefsError } = usePreferences();
   const { settings, updateSettings } = useReminderSettings();
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
   const [language, setLanguage] = useState<LanguagePreference>(getLanguage);
   const [displayTimezone, setDisplayTimezoneState] = useState<string>(getDisplayTimezone);
+  const [sectionQuery, setSectionQuery] = useState('');
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const saveTimer = useRef<number | null>(null);
+  const [lowBalanceDraft, setLowBalanceDraft] = useState(String(preferences.lowBalanceThreshold));
+  const [currencyDraft, setCurrencyDraft] = useState(preferences.currency);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [savingFields, setSavingFields] = useState<Record<string, boolean>>({});
+
+  function markSaved() {
+    setSaveState('saved');
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => setSaveState('idle'), 2000);
+  }
+
+  async function savePreferences(updates: Partial<CalendarPreferences>): Promise<boolean> {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    setSaveState('saving');
+    const saved = await setPreferences(updates);
+    if (saved) markSaved();
+    else setSaveState('error');
+    return saved;
+  }
+
+  async function commitLowBalance() {
+    const value = Number(lowBalanceDraft);
+    if (lowBalanceDraft.trim() === '' || !Number.isFinite(value) || value < 0) {
+      setFieldErrors((previous) => ({
+        ...previous,
+        lowBalance: 'Enter a number of zero or more.',
+      }));
+      return;
+    }
+    setFieldErrors((previous) => ({ ...previous, lowBalance: '' }));
+    if (value === preferences.lowBalanceThreshold) return;
+    setSavingFields((previous) => ({ ...previous, lowBalance: true }));
+    await savePreferences({ lowBalanceThreshold: value });
+    setSavingFields((previous) => ({ ...previous, lowBalance: false }));
+  }
+
+  async function commitCurrency() {
+    const value = currencyDraft.trim();
+    if (!value) {
+      setFieldErrors((previous) => ({ ...previous, currency: 'Enter a currency symbol.' }));
+      return;
+    }
+    setFieldErrors((previous) => ({ ...previous, currency: '' }));
+    if (value === preferences.currency) return;
+    setSavingFields((previous) => ({ ...previous, currency: true }));
+    await savePreferences({ currency: value });
+    setSavingFields((previous) => ({ ...previous, currency: false }));
+  }
 
   useEffect(() => {
     if ('Notification' in window) {
       setNotificationPermission(Notification.permission);
     }
+  }, []);
+
+  useEffect(() => {
+    setLowBalanceDraft(String(preferences.lowBalanceThreshold));
+  }, [preferences.lowBalanceThreshold]);
+
+  useEffect(() => {
+    setCurrencyDraft(preferences.currency);
+  }, [preferences.currency]);
+
+  useEffect(() => {
+    const query = sectionQuery.trim().toLowerCase();
+    document.querySelectorAll<HTMLElement>('[data-settings-section]').forEach((node) => {
+      const terms = node.dataset.terms ?? '';
+      node.classList.toggle('hidden', Boolean(query) && !terms.includes(query));
+    });
+  }, [sectionQuery]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -313,16 +412,16 @@ export function SettingsView() {
 
   const updateColor = (key: keyof CalendarPreferences, value: string) => {
     if (key.startsWith('color')) {
-      setPreferences({ [key]: value } as Partial<CalendarPreferences>);
+      savePreferences({ [key]: value } as Partial<CalendarPreferences>);
     }
   };
 
   const updateTimeScale = (key: 'calendarStartTime' | 'calendarEndTime' | 'calendarSlotMinutes', value: string | number) => {
-    setPreferences({ [key]: value } as Partial<CalendarPreferences>);
+    savePreferences({ [key]: value } as Partial<CalendarPreferences>);
   };
 
   const resetColors = () => {
-    setPreferences({
+    savePreferences({
       colorConfirmed: DEFAULT_COLORS.colorConfirmed,
       colorMoved: DEFAULT_COLORS.colorMoved,
       colorCancelled: DEFAULT_COLORS.colorCancelled,
@@ -332,7 +431,7 @@ export function SettingsView() {
   };
 
   const resetTimeScale = () => {
-    setPreferences({
+    savePreferences({
       calendarStartTime: '08:00:00',
       calendarEndTime: '22:00:00',
       calendarSlotMinutes: 30,
@@ -340,6 +439,11 @@ export function SettingsView() {
   };
 
   const timeScaleValid = preferences.calendarEndTime > preferences.calendarStartTime;
+  const studentsBelowThreshold = students.filter(
+    (student) =>
+      student.prepaidBalance != null &&
+      student.prepaidBalance <= preferences.lowBalanceThreshold
+  ).length;
 
   const colorKeys: (keyof CalendarPreferences)[] = [
     'colorConfirmed',
@@ -349,7 +453,7 @@ export function SettingsView() {
     'colorConflict',
   ];
 
-  const exportAllData = async () => {
+  const exportAllData = async (format: 'csv' | 'json') => {
     try {
       const { data: userData, error: authError } = await supabase.auth.getUser();
       if (authError || !userData.user) {
@@ -377,28 +481,90 @@ export function SettingsView() {
         })
       );
 
-      const failed = results.filter((r) => r.error);
+      const failed = results.filter((result) => result.error);
       if (failed.length > 0) {
-        throw new Error(`Failed to fetch ${failed.map((r) => r.table).join(', ')}`);
+        throw new Error(`Failed to fetch ${failed.map((result) => result.table).join(', ')}`);
       }
 
       const dateStr = new Date().toISOString().split('T')[0];
       let totalRows = 0;
       for (const { name, data } of results) {
-        const csv = rowsToCsv(data);
-        downloadCsv(`classkeep-${name}-${dateStr}.csv`, csv);
+        if (format === 'csv') {
+          downloadCsv(`classkeep-${name}-${dateStr}.csv`, rowsToCsv(data));
+        } else {
+          downloadFile(
+            `classkeep-${name}-${dateStr}.json`,
+            JSON.stringify(data, null, 2),
+            'application/json;charset=utf-8;'
+          );
+        }
         totalRows += data.length;
       }
 
-      toast.success(`Exported ${totalRows} rows across ${tables.length} tables`);
+      toast.success(`Exported ${totalRows} rows across ${tables.length} tables as ${format.toUpperCase()}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Export failed');
     }
   };
 
   return (
-    <div className="space-y-8">
-      <DisclosureSection title="Appearance" icon={<Palette className="w-5 h-5 text-[var(--accent)]" />} defaultOpen>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-gray-100">Settings</h1>
+          <p className="text-sm text-slate-500 dark:text-gray-400 mt-1">
+            Customise how ClassKeep looks, schedules, bills, and reminds you.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
+              saveState === 'saving'
+                ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300'
+                : saveState === 'error'
+                ? 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300'
+                : 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            {saveState === 'saving' ? (
+              <Clock className="w-3.5 h-3.5" />
+            ) : saveState === 'error' ? (
+              <AlertCircle className="w-3.5 h-3.5" />
+            ) : (
+              <Check className="w-3.5 h-3.5" />
+            )}
+            {saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save failed' : 'All changes saved'}
+          </span>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input
+              type="search"
+              value={sectionQuery}
+              onChange={(event) => setSectionQuery(event.target.value)}
+              placeholder="Search settings…"
+              aria-label="Search settings"
+              className="w-full sm:w-56 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 pl-9 pr-3 py-2 text-sm text-slate-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="flex lg:flex-col gap-2 overflow-x-auto pb-2 lg:pb-0 lg:sticky lg:top-20 self-start">
+          {SETTING_SECTIONS.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="shrink-0 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-gray-700 transition-colors"
+            >
+              {section.label}
+            </button>
+          ))}
+        </aside>
+
+      <div className="space-y-8">
+      <DisclosureSection id="settings-appearance" terms="theme accent palette language color preview" title="Appearance" icon={<Palette className="w-5 h-5 text-[var(--accent)]" />} defaultOpen>
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -411,7 +577,7 @@ export function SettingsView() {
               ariaLabel="Theme"
               value={preferences.theme}
               options={THEME_OPTIONS}
-              onChange={(theme) => setPreferences({ theme })}
+              onChange={(theme) => savePreferences({ theme })}
             />
           </div>
 
@@ -430,7 +596,7 @@ export function SettingsView() {
                 label,
                 icon: <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: swatch }} />,
               }))}
-              onChange={(accentTheme) => setPreferences({ accentTheme })}
+              onChange={(accentTheme) => savePreferences({ accentTheme })}
             />
           </div>
 
@@ -446,7 +612,7 @@ export function SettingsView() {
                   <button
                     key={value}
                     type="button"
-                    onClick={() => setPreferences({ colorPalette: value })}
+                    onClick={() => savePreferences({ colorPalette: value })}
                     aria-pressed={active}
                     className={`rounded-xl border p-3 text-left transition-colors ${
                       active
@@ -549,7 +715,7 @@ export function SettingsView() {
         </div>
       </DisclosureSection>
 
-      <DisclosureSection title="Calendar & Schedule" icon={<CalendarDays className="w-5 h-5 text-[var(--accent)]" />}>
+      <DisclosureSection id="settings-calendar" terms="time scale start end slot timezone view" title="Calendar & Schedule" icon={<CalendarDays className="w-5 h-5 text-[var(--accent)]" />}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Time Scale</h3>
           <button
@@ -615,7 +781,7 @@ export function SettingsView() {
               ariaLabel="Default calendar view"
               value={preferences.defaultCalendarView ?? 'week'}
               options={(['day', 'week', 'month'] as const).map((v) => ({ value: v, label: v }))}
-              onChange={(defaultCalendarView) => setPreferences({ defaultCalendarView })}
+              onChange={(defaultCalendarView) => savePreferences({ defaultCalendarView })}
             />
             <p className="text-xs text-slate-500 mt-2">The calendar opens with this view.</p>
           </div>
@@ -643,7 +809,7 @@ export function SettingsView() {
         </div>
       </DisclosureSection>
 
-      <DisclosureSection title="Notifications" icon={<Bell className="w-5 h-5 text-[var(--accent)]" />}>
+      <DisclosureSection id="settings-notifications" terms="alerts browser quiet hours digest reminders" title="Notifications" icon={<Bell className="w-5 h-5 text-[var(--accent)]" />}>
         <div className="space-y-5">
           {/* Toggles */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -747,7 +913,7 @@ export function SettingsView() {
         </div>
       </DisclosureSection>
 
-      <DisclosureSection title="Billing" icon={<CreditCard className="w-5 h-5 text-[var(--accent)]" />}>
+      <DisclosureSection id="settings-billing" terms="currency income metric prepaid low balance warning threshold" title="Billing" icon={<CreditCard className="w-5 h-5 text-[var(--accent)]" />}>
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -763,7 +929,7 @@ export function SettingsView() {
                 { value: 'projected', label: 'Projected' },
                 { value: 'earned', label: 'Earned so far' },
               ]}
-              onChange={(billingPrimaryMetric) => setPreferences({ billingPrimaryMetric })}
+              onChange={(billingPrimaryMetric) => savePreferences({ billingPrimaryMetric })}
             />
           </div>
 
@@ -779,7 +945,7 @@ export function SettingsView() {
                   <button
                     key={chip}
                     type="button"
-                    onClick={() => setPreferences({ currency: chip })}
+                    onClick={() => savePreferences({ currency: chip })}
                     aria-pressed={active}
                     className={`min-w-[44px] px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                       active
@@ -791,66 +957,104 @@ export function SettingsView() {
                   </button>
                 );
               })}
-              <input
-                type="text"
-                value={preferences.currency}
-                onChange={(e) => setPreferences({ currency: e.target.value })}
-                placeholder="Custom"
-                aria-label="Custom currency symbol"
-                className="w-24 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-slate-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={currencyDraft}
+                  onChange={(event) => setCurrencyDraft(event.target.value)}
+                  onBlur={() => void commitCurrency()}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                  }}
+                  placeholder="Custom"
+                  aria-label="Custom currency symbol"
+                  className="w-24 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-slate-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
+                {savingFields.currency && <span className="text-xs text-slate-500">Saving…</span>}
+              </div>
+              {fieldErrors.currency && (
+                <p className="text-xs text-red-600 dark:text-red-400 mt-2">{fieldErrors.currency}</p>
+              )}
             </div>
           </div>
 
           <div className="pt-6 border-t border-slate-100 dark:border-gray-700">
-            <label className="block text-sm font-medium text-slate-700 dark:text-gray-200 mb-1">
+            <label htmlFor="low-balance-threshold" className="block text-sm font-medium text-slate-700 dark:text-gray-200 mb-1">
               Low-balance warning
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <input
+                id="low-balance-threshold"
                 type="number"
                 min={0}
                 step="1"
-                value={preferences.lowBalanceThreshold}
-                onChange={(e) => setPreferences({ lowBalanceThreshold: parseFloat(e.target.value) || 0 })}
-                className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                inputMode="numeric"
+                value={lowBalanceDraft}
+                onChange={(event) => setLowBalanceDraft(event.target.value)}
+                onBlur={() => void commitLowBalance()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.currentTarget.blur();
+                }}
+                className="w-40 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-slate-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                aria-invalid={Boolean(fieldErrors.lowBalance)}
               />
-              <span className="text-sm text-slate-500">{preferences.currency || '¥'}</span>
+              <span className="text-sm text-slate-500">{currencyDraft || preferences.currency || '¥'}</span>
+              {savingFields.lowBalance && <span className="text-xs text-slate-500">Saving…</span>}
             </div>
-            <p className="text-xs text-slate-500 mt-2">
-              Tracked students at or below this balance trigger a low-balance alert.
+            {fieldErrors.lowBalance ? (
+              <p className="text-xs text-red-600 dark:text-red-400 mt-2">{fieldErrors.lowBalance}</p>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-gray-400 mt-2">
+                Global default: tracked students at or below this balance get a low-balance alert. Students can
+                override it individually.
+              </p>
+            )}
+            <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">
+              {studentsBelowThreshold} tracked {studentsBelowThreshold === 1 ? 'student is' : 'students are'} currently below this amount.
             </p>
           </div>
         </div>
       </DisclosureSection>
 
-      <DisclosureSection title="Proposals" icon={<FileText className="w-5 h-5 text-[var(--accent)]" />}>
+      <DisclosureSection id="settings-proposals" terms="proposals quotes templates" title="Proposals" icon={<FileText className="w-5 h-5 text-[var(--accent)]" />}>
         <p className="text-sm text-slate-500 dark:text-gray-400">
           No proposal settings yet.
         </p>
       </DisclosureSection>
 
-      <DisclosureSection title="Data" icon={<Download className="w-5 h-5 text-[var(--accent)]" />}>
+      <DisclosureSection id="settings-data" terms="export backup csv json import" title="Data" icon={<Download className="w-5 h-5 text-[var(--accent)]" />}>
         <div className="space-y-3">
-          <p className="text-sm text-slate-600">
-            Download all your ClassKeep data as CSV files. One file is generated for each table.
+          <p className="text-sm text-slate-600 dark:text-gray-300">
+            Download all your ClassKeep data. One file is generated for each table.
           </p>
-          <button
-            type="button"
-            onClick={exportAllData}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
-          >
-            <Download className="w-4 h-4" />
-            Export all data (CSV)
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => void exportAllData('csv')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              Export CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => void exportAllData('json')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-700 dark:text-gray-200 text-sm font-medium hover:bg-slate-50 dark:hover:bg-gray-700 transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              Export JSON backup
+            </button>
+          </div>
         </div>
       </DisclosureSection>
 
-      <DisclosureSection title="Features" icon={<Sparkles className="w-5 h-5 text-[var(--accent)]" />}>
+      <DisclosureSection id="settings-features" terms="features modules coming soon" title="Features" icon={<Sparkles className="w-5 h-5 text-[var(--accent)]" />}>
         <p className="text-sm text-slate-500 dark:text-gray-400">
           Feature settings are coming soon.
         </p>
       </DisclosureSection>
+      </div>
+      </div>
     </div>
   );
 }

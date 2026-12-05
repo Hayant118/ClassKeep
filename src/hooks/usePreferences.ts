@@ -95,6 +95,10 @@ export function usePreferences() {
   // Bumped on every local write so a slow SELECT that started earlier can't
   // overwrite fresher optimistic state when it finally resolves.
   const writeEpoch = useRef(0);
+  // Mirrors state so rapid writes never build on a stale render closure.
+  const preferencesRef = useRef(preferences);
+  // Serialises writes so an older network request cannot overwrite a newer one.
+  const writeQueueRef = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const fetchPreferences = useCallback(async () => {
     const epoch = writeEpoch.current;
@@ -115,7 +119,9 @@ export function usePreferences() {
       setError(sbError.message);
     } else if (data) {
       if (writeEpoch.current === epoch) {
-        setPreferencesState(fromDb(data));
+        const next = fromDb(data);
+        preferencesRef.current = next;
+        setPreferencesState(next);
       }
     } else {
       const payload = {
@@ -143,7 +149,9 @@ export function usePreferences() {
         .single();
 
       if (!insertError && newData && writeEpoch.current === epoch) {
-        setPreferencesState(fromDb(newData));
+        const next = fromDb(newData);
+        preferencesRef.current = next;
+        setPreferencesState(next);
       }
     }
     setLoading(false);
@@ -167,7 +175,10 @@ export function usePreferences() {
     // happen in Settings, but App's instance drives the visuals).
     const onPrefsUpdated = (e: Event) => {
       const next = (e as CustomEvent<CalendarPreferences>).detail;
-      if (next) setPreferencesState(next);
+      if (next) {
+        preferencesRef.current = next;
+        setPreferencesState(next);
+      }
     };
     window.addEventListener(PREFS_UPDATED_EVENT, onPrefsUpdated);
     return () => {
@@ -176,27 +187,43 @@ export function usePreferences() {
     };
   }, [fetchPreferences]);
 
-  const setPreferences = async (updates: Partial<CalendarPreferences>) => {
-    const userId = await resolveUserId();
-    if (!userId) {
-      setError('You appear to be signed out. Log out and back in, then retry.');
-      return;
-    }
+  const setPreferences = useCallback(
+    async (updates: Partial<CalendarPreferences>): Promise<boolean> => {
+      writeEpoch.current += 1;
+      const next = { ...preferencesRef.current, ...updates };
+      preferencesRef.current = next;
+      setPreferencesState(next);
+      window.dispatchEvent(new CustomEvent(PREFS_UPDATED_EVENT, { detail: next }));
+      setError(null);
 
-    writeEpoch.current += 1;
-    const next = { ...preferences, ...updates };
-    setPreferencesState(next);
-    window.dispatchEvent(new CustomEvent(PREFS_UPDATED_EVENT, { detail: next }));
+      const commit = async (): Promise<boolean> => {
+        const userId = await resolveUserId();
+        if (!userId) {
+          throw new Error('You appear to be signed out. Log out and back in, then retry.');
+        }
 
-    const { error: sbError } = await supabase
-      .from('ck_preferences')
-      .update(toDb(updates))
-      .eq('user_id', userId);
+        const { error: sbError } = await supabase
+          .from('ck_preferences')
+          .update(toDb(updates))
+          .eq('user_id', userId);
 
-    if (sbError) {
-      setError(sbError.message);
-    }
-  };
+        if (sbError) throw new Error(sbError.message);
+        return true;
+      };
+
+      const result = writeQueueRef.current
+        .catch(() => false)
+        .then(commit)
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : 'Failed to save settings');
+          return false;
+        });
+
+      writeQueueRef.current = result.then(() => true);
+      return result;
+    },
+    []
+  );
 
   return { preferences, loading, error, setPreferences };
 }
