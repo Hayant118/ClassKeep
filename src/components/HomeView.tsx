@@ -19,8 +19,8 @@ import { SessionSymbol } from '../utils/sessionSymbols';
 import { getNowInDisplayTz } from '../utils/timezone';
 import { isPreClassReminderStale } from '../utils/reminders';
 import {
-  planStudentPrepaidAdjustment,
-  applyStudentPrepaidAdjustment,
+  applyPrepaidSessionDeduction,
+  restorePrepaidSessionDeduction,
   getPrepaidClassesRemaining,
 } from '../utils/prepaid';
 import { Button } from './Button';
@@ -284,6 +284,7 @@ export function HomeView({
   const [dismissedPostClassIds, setDismissedPostClassIds] = useState<Set<string>>(() =>
     readDismissedPostClassIds()
   );
+  const [statusUpdating, setStatusUpdating] = useState<Set<string>>(() => new Set());
 
   const today = todayStr();
   const [currentWeekStart, setCurrentWeekStart] = useState(() => getWeekStart(getNowInDisplayTz()));
@@ -674,22 +675,29 @@ export function HomeView({
   };
 
   const handleQuickStatus = async (session: Session, status: Session['status']) => {
+    if (statusUpdating.has(session.id)) return;
+    setStatusUpdating((previous) => new Set(previous).add(session.id));
+
     try {
-      // Store the charge at the moment the class is marked as taught. This is
-      // what the prepaid ledger deducts, and it stays manually correctable.
+      const wasCompleted = session.status === 'completed';
+      // Store the charge at the moment the class is marked as taught. The RPC
+      // deducts this stored charge exactly once, even if this handler is
+      // triggered again from stale UI state.
       const charge =
         status === 'completed'
           ? resolveSessionCharge(session, students, enrollments, classes)
           : session.totalCharge ?? 0;
-      const adjustment = planStudentPrepaidAdjustment(session, students, status, charge);
       await updateSession(session.id, {
         status,
         totalCharge: status === 'completed' ? charge : session.totalCharge,
         // The original-slot marker disappears once the lesson happens.
         ...(status === 'completed' ? { originalPlannedDate: null, originalPlannedTime: null } : {}),
-        ...(adjustment ? { prepaidDeducted: adjustment.direction === 'deduct' } : {}),
       });
-      if (adjustment) await applyStudentPrepaidAdjustment(adjustment, updateStudent);
+      if (status === 'completed' && !wasCompleted) {
+        await applyPrepaidSessionDeduction(session.id);
+      } else if (wasCompleted && status !== 'completed') {
+        await restorePrepaidSessionDeduction(session.id);
+      }
       await fetchSessions();
       dismissFromBanner(session.id);
       if (status === 'completed') {
@@ -705,6 +713,12 @@ export function HomeView({
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update session');
+    } finally {
+      setStatusUpdating((previous) => {
+        const next = new Set(previous);
+        next.delete(session.id);
+        return next;
+      });
     }
   };
 
@@ -722,25 +736,26 @@ export function HomeView({
     const target = sessions.find((s) => s.id === first.sessionId);
     const shouldComplete = target ? target.status !== 'completed' : false;
     const charge = target ? resolveSessionCharge(target, students, enrollments, classes) : 0;
-    const adjustment =
-      target && shouldComplete
-        ? planStudentPrepaidAdjustment(target, students, 'completed', charge)
-        : null;
     try {
       await updateSession(first.sessionId, {
         status: 'completed',
         ...(shouldComplete ? { totalCharge: charge } : {}),
         originalPlannedDate: null,
         originalPlannedTime: null,
-        ...(adjustment ? { prepaidDeducted: true } : {}),
       });
     } catch (err) {
       toast.error(`Failed to mark session completed: ${errorMessage(err)}`);
       throw err; // keep the modal open so the user can retry
     }
 
-    // Balance write is independent of the lesson-log writes below.
-    if (adjustment) await applyStudentPrepaidAdjustment(adjustment, updateStudent);
+    // The RPC is idempotent: a second call for the same session is a no-op.
+    if (shouldComplete) {
+      try {
+        await applyPrepaidSessionDeduction(first.sessionId);
+      } catch (err) {
+        toast.error(`Prepaid deduction failed: ${errorMessage(err)}`);
+      }
+    }
 
     // Step 2: all remaining writes are independent of each other — run them
     // in parallel to cut round trips on slow networks.
@@ -941,6 +956,7 @@ export function HomeView({
                   <button
                     type="button"
                     onClick={() => handleQuickStatus(session, 'completed')}
+                    disabled={statusUpdating.has(session.id)}
                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
                   >
                     <Check className="w-3 h-3" />
@@ -949,6 +965,7 @@ export function HomeView({
                   <button
                     type="button"
                     onClick={() => handleQuickStatus(session, 'cancelled')}
+                    disabled={statusUpdating.has(session.id)}
                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 text-[10px] font-medium hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800 dark:hover:bg-red-900/50"
                   >
                     <X className="w-3 h-3" />
@@ -957,6 +974,7 @@ export function HomeView({
                   <button
                     type="button"
                     onClick={() => handleQuickStatus(session, 'moved')}
+                    disabled={statusUpdating.has(session.id)}
                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-600 text-[10px] font-medium hover:bg-slate-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
                   >
                     <ArrowRightLeft className="w-3 h-3" />
@@ -1259,6 +1277,7 @@ export function HomeView({
                       <button
                         type="button"
                         onClick={() => handleQuickStatus(session, 'completed')}
+                        disabled={statusUpdating.has(session.id)}
                         className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
                       >
                         <Check className="w-3 h-3" />
@@ -1267,6 +1286,7 @@ export function HomeView({
                       <button
                         type="button"
                         onClick={() => handleQuickStatus(session, 'cancelled')}
+                        disabled={statusUpdating.has(session.id)}
                         className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-red-700 text-[10px] font-medium hover:bg-red-100 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800 dark:hover:bg-red-900/50"
                       >
                         <X className="w-3 h-3" />

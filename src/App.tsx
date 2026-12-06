@@ -356,12 +356,7 @@ function AppContent() {
 
     const runAutoComplete = async () => {
       try {
-        const count = await checkAndAutoCompleteSessions(
-          sessions,
-          enrollments,
-          students,
-          updateStudent
-        );
+        const count = await checkAndAutoCompleteSessions(sessions, enrollments, students);
         if (count > 0) {
           toast.success(`${count} sessions completed`, {
             action: {

@@ -19,6 +19,7 @@ import {
   getStudentHourlyRate,
   PREPAID_TOP_UP_NOTE,
   PREPAID_ADJUSTMENT_NOTE,
+  recordPrepaidBalanceCorrection,
 } from '../utils/prepaid';
 import { formatMoney } from '../utils/billing';
 import type {
@@ -126,7 +127,7 @@ export function StudentDetailView() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const { students, loading: studentsLoading, updateStudent, deleteStudent } = useStudents();
+  const { students, loading: studentsLoading, updateStudent, deleteStudent, fetchStudents } = useStudents();
   const { classes, loading: classesLoading } = useClasses();
   const { enrollments, loading: enrollmentsLoading, fetchEnrollments } = useEnrollments();
   const { sessions, loading: sessionsLoading, updateSession, deleteSession, addSession } = useSessions();
@@ -429,17 +430,13 @@ export function StudentDetailView() {
 
     setBalanceSaving(true);
     try {
-      await updateStudent(student.id, { prepaidBalance: nextBalance });
-      await insertPayment({
-        enrollmentId: '',
-        studentId: student.id,
-        amount: delta,
-        paymentDate: todayStr(),
-        paymentMethod: 'Other',
-        notes: adjustmentReason.trim()
-          ? `${PREPAID_ADJUSTMENT_NOTE} — ${adjustmentReason.trim()}`
-          : PREPAID_ADJUSTMENT_NOTE,
-      });
+      const applied = await recordPrepaidBalanceCorrection(
+        student.id,
+        delta,
+        adjustmentReason.trim() || undefined
+      );
+      if (!applied) throw new Error('Failed to record the prepaid balance correction');
+      await fetchStudents();
       await syncStudentLowBalanceReminder({ ...student, prepaidBalance: nextBalance }, nextBalance);
       await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
       setBalanceEditorOpen(false);

@@ -116,6 +116,53 @@ export async function applyStudentPrepaidAdjustment(
   await syncStudentLowBalanceReminder(adj.student, nextBalance);
 }
 
+async function callPrepaidRpc(
+  name:
+    | 'apply_prepaid_session_deduction'
+    | 'restore_prepaid_session_deduction'
+    | 'correct_prepaid_session_charge'
+    | 'record_prepaid_balance_correction',
+  params: Record<string, unknown>
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc(name, params);
+  if (error) throw new Error(error.message);
+  return data === true;
+}
+
+/** Atomic, idempotent deduction for a completed 1-on-1 session. */
+export function applyPrepaidSessionDeduction(sessionId: string): Promise<boolean> {
+  return callPrepaidRpc('apply_prepaid_session_deduction', { p_session_id: sessionId });
+}
+
+/** Atomic, idempotent restore when a completed session is reverted. */
+export function restorePrepaidSessionDeduction(sessionId: string): Promise<boolean> {
+  return callPrepaidRpc('restore_prepaid_session_deduction', { p_session_id: sessionId });
+}
+
+/** Atomic charge correction for a completed session that has already been deducted. */
+export function correctPrepaidSessionCharge(
+  sessionId: string,
+  charge: number
+): Promise<boolean> {
+  return callPrepaidRpc('correct_prepaid_session_charge', {
+    p_session_id: sessionId,
+    p_charge: charge,
+  });
+}
+
+/** Records a manual balance correction together with its ledger row. */
+export function recordPrepaidBalanceCorrection(
+  studentId: string,
+  delta: number,
+  reason?: string
+): Promise<boolean> {
+  return callPrepaidRpc('record_prepaid_balance_correction', {
+    p_student_id: studentId,
+    p_delta: delta,
+    p_reason: reason ?? null,
+  });
+}
+
 export const DEFAULT_LOW_BALANCE_THRESHOLD = 300;
 
 /**

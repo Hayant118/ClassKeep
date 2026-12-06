@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Session, Enrollment, Student } from '../types';
 import { DEFAULT_TIMEZONE, toUtcIso, formatDateKeyInTz, getNowInDisplayTz } from '../utils/timezone';
-import { planStudentPrepaidAdjustment, syncStudentLowBalanceReminder } from '../utils/prepaid';
+import { applyPrepaidSessionDeduction } from '../utils/prepaid';
 
 function fromDb(row: Record<string, unknown>): Session {
   return {
@@ -156,16 +156,13 @@ function computeAutoCompleteCharge(
 export async function checkAndAutoCompleteSessions(
   sessions: Session[],
   enrollments: Enrollment[],
-  students: Student[],
-  updateStudent?: (id: string, updates: { prepaidBalance?: number | null }) => Promise<unknown>
+  students: Student[]
 ): Promise<number> {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return 0;
 
   const now = new Date();
   const sessionsToComplete: Session[] = [];
-  const studentBalanceChanges = new Map<string, { student: Student; balance: number }>();
-  const prepaidDeductedIds = new Set<string>();
 
   for (const session of sessions) {
     if (session.status !== 'scheduled') continue;
@@ -177,30 +174,14 @@ export async function checkAndAutoCompleteSessions(
 
     const charge = computeAutoCompleteCharge(session, enrollments, students);
     sessionsToComplete.push({ ...session, status: 'completed', totalCharge: charge });
-
-    if (!session.classId) {
-      const adjustment = planStudentPrepaidAdjustment(session, students, 'completed', charge);
-      if (adjustment) {
-        const currentBalance =
-          studentBalanceChanges.get(adjustment.student.id)?.balance ??
-          adjustment.student.prepaidBalance ??
-          0;
-        studentBalanceChanges.set(adjustment.student.id, {
-          student: adjustment.student,
-          balance: currentBalance + adjustment.delta,
-        });
-        prepaidDeductedIds.add(session.id);
-      }
-    }
   }
 
   if (sessionsToComplete.length === 0) return 0;
 
-  const sessionRows = sessionsToComplete.map((s) => ({
-    id: s.id,
+  const sessionRows = sessionsToComplete.map((session) => ({
+    id: session.id,
     status: 'completed' as const,
-    total_charge: s.totalCharge,
-    prepaid_deducted: prepaidDeductedIds.has(s.id),
+    total_charge: session.totalCharge,
     original_planned_date: null,
     original_planned_time: null,
   }));
@@ -211,19 +192,9 @@ export async function checkAndAutoCompleteSessions(
 
   if (sessionError) throw new Error(sessionError.message);
 
-  if (studentBalanceChanges.size > 0) {
-    for (const { student, balance } of studentBalanceChanges.values()) {
-      if (updateStudent) {
-        await updateStudent(student.id, { prepaidBalance: balance });
-      } else {
-        const { error: studentError } = await supabase
-          .from('ck_students')
-          .update({ prepaid_balance: balance })
-          .eq('id', student.id);
-        if (studentError) throw new Error(studentError.message);
-      }
-      await syncStudentLowBalanceReminder(student, balance);
-    }
+  for (const session of sessionsToComplete) {
+    if (session.classId || !session.studentId) continue;
+    await applyPrepaidSessionDeduction(session.id);
   }
 
   markAutoCompletedSessions(sessionsToComplete.map((s) => s.id));

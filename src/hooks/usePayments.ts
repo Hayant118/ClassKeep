@@ -101,15 +101,6 @@ export function usePayments() {
     if (sbError) throw new Error(sbError.message);
   };
 
-  const updateBalance = async (enrollmentId: string, newBalance: number) => {
-    const { error: sbError } = await supabase
-      .from('ck_enrollments')
-      .update({ prepaid_balance: newBalance })
-      .eq('id', enrollmentId);
-
-    if (sbError) throw new Error(sbError.message);
-  };
-
   const deletePayment = async (id: string) => {
     const { error: sbError } = await supabase
       .from('ck_payments')
@@ -128,7 +119,6 @@ export function usePayments() {
     fetchPayments,
     insertPayment,
     updatePayment,
-    updateBalance,
     deletePayment,
   };
 }

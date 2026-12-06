@@ -5,7 +5,9 @@ import { sessionsOverlap } from '../utils/calendar';
 import {
   planStudentPrepaidAdjustment,
   applyStudentPrepaidAdjustment,
-  planStudentPrepaidChargeCorrection,
+  applyPrepaidSessionDeduction,
+  restorePrepaidSessionDeduction,
+  correctPrepaidSessionCharge,
 } from '../utils/prepaid';
 import { findEventForDate, getEventTypeLabel } from '../utils/events';
 import type { Session, Student, Class, Enrollment, Guest, CalendarEvent, Curriculum } from '../types';
@@ -376,23 +378,36 @@ export function SessionModal({
       enrollments,
     });
 
-    // Student-level prepaid balance (1-on-1 students with a tracked balance).
-    // The prepaid_deducted flag rides along with the status in the payload;
-    // the balance write happens after the session row is saved.
-    const prepaidAdjustment = isDraft
+    const chargeChanged =
+      wasCompleted && nowCompleted && Math.abs((session?.totalCharge ?? 0) - charge) > 0.005;
+    const prepaidAction = isDraft
       ? null
-      : planStudentPrepaidAdjustment(
-          session ?? {
-            classId: classId || undefined,
-            studentId: studentId || undefined,
-            status: 'scheduled',
-            prepaidDeducted: false,
-            totalCharge: null,
-          },
-          students,
-          status,
-          charge
-        );
+      : chargeChanged
+      ? 'correct'
+      : nowCompleted && !wasCompleted
+      ? 'deduct'
+      : wasCompleted && !nowCompleted
+      ? 'restore'
+      : null;
+
+    // New sessions do not yet have an id for the atomic RPC, so keep the
+    // client-side path only for that case. Existing sessions always use the
+    // idempotent database function after the save.
+    const newSessionPrepaidAdjustment =
+      !session && prepaidAction === 'deduct'
+        ? planStudentPrepaidAdjustment(
+            {
+              classId: classId || undefined,
+              studentId: studentId || undefined,
+              status: 'scheduled',
+              prepaidDeducted: false,
+              totalCharge: null,
+            },
+            students,
+            status,
+            charge
+          )
+        : null;
 
     const payload: SessionPayload = {
       classId: classId || undefined,
@@ -407,9 +422,7 @@ export function SessionModal({
       rateMode,
       rateValue: finalRateValue,
       totalCharge: nowCompleted ? charge : (session?.totalCharge ?? null),
-      prepaidDeducted: prepaidAdjustment
-        ? prepaidAdjustment.direction === 'deduct'
-        : (session?.prepaidDeducted ?? false),
+      prepaidDeducted: session?.prepaidDeducted ?? false,
       status,
       isAdditional,
       movedFromDate,
@@ -488,21 +501,16 @@ export function SessionModal({
         await onSave([...payloads, ...weeklyPayloadGroups.flat()]);
       }
 
-      if (!isDraft) {
-        if (wasCompleted && nowCompleted) {
-          const delta = (session?.totalCharge ?? 0) - charge;
-          if (Math.abs(delta) > 0.0001) {
-            const correction = planStudentPrepaidChargeCorrection(
-              session,
-              students,
-              session?.totalCharge,
-              charge
-            );
-            if (correction) await applyStudentPrepaidAdjustment(correction, updateStudent);
-          }
+      if (!isDraft && session) {
+        if (prepaidAction === 'deduct') {
+          await applyPrepaidSessionDeduction(session.id);
+        } else if (prepaidAction === 'restore') {
+          await restorePrepaidSessionDeduction(session.id);
+        } else if (prepaidAction === 'correct') {
+          await correctPrepaidSessionCharge(session.id, charge);
         }
-
-        if (prepaidAdjustment) await applyStudentPrepaidAdjustment(prepaidAdjustment, updateStudent);
+      } else if (!isDraft && newSessionPrepaidAdjustment) {
+        await applyStudentPrepaidAdjustment(newSessionPrepaidAdjustment, updateStudent);
       }
 
       onClose();
