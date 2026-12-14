@@ -36,6 +36,40 @@ export interface YearlyIncome {
   sessionCount: number;
 }
 
+export type BillingRange = 'month' | 'quarter' | 'year';
+
+/** One billable entity in a breakdown. Group classes are a single entity. */
+export interface BillingEntity {
+  id: string;
+  name: string;
+  color?: string;
+  kind: 'student' | 'class' | 'guest' | 'unassigned';
+  income: number;
+  sessionCount: number;
+  hours: number;
+  received?: number;
+}
+
+export interface SeriesPoint {
+  key: string;
+  label: string;
+  earned: number;
+  projected: number;
+  collected: number;
+  oneOnOne: number;
+  group: number;
+  cancelledLoss: number;
+  sessionCount: number;
+}
+
+export interface HeatmapPoint {
+  date: string;
+  dayLabel: string;
+  weekday: string;
+  earned: number;
+  sessionCount: number;
+}
+
 function getSessionDateStr(session: Session): string | null {
   return session.actualDate || session.plannedDate || null;
 }
@@ -232,4 +266,132 @@ export function formatCurrency(amount: number, symbol: string = '¥'): string {
 
 export function formatCurrencyCompact(amount: number, symbol: string = '¥'): string {
   return formatMoneyCompact(amount, symbol);
+}
+
+/** Completion date wins over planned date for revenue attribution. */
+export function getBillingDate(session: Session): string | null {
+  return session.actualDate || session.plannedDate || null;
+}
+
+/** Period containing `anchor`, shifted by `offset` whole ranges. */
+export function getPeriodFor(range: BillingRange, offset: number, anchor: Date = new Date()): BillingPeriod {
+  const step = range === 'month' ? 1 : range === 'quarter' ? 3 : 12;
+  const d = new Date(anchor.getFullYear(), anchor.getMonth() + offset * step, 1);
+  if (range === 'year') {
+    return {
+      startDate: new Date(d.getFullYear(), 0, 1),
+      endDate: new Date(d.getFullYear(), 11, 31, 23, 59, 59, 999),
+    };
+  }
+  if (range === 'quarter') {
+    const quarterStart = Math.floor(d.getMonth() / 3) * 3;
+    return {
+      startDate: new Date(d.getFullYear(), quarterStart, 1),
+      endDate: new Date(d.getFullYear(), quarterStart + 3, 0, 23, 59, 59, 999),
+    };
+  }
+  return {
+    startDate: new Date(d.getFullYear(), d.getMonth(), 1),
+    endDate: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999),
+  };
+}
+
+export function getContainingPeriods(date: Date): {
+  month: BillingPeriod;
+  quarter: BillingPeriod;
+  year: BillingPeriod;
+} {
+  return {
+    month: getPeriodFor('month', 0, date),
+    quarter: getPeriodFor('quarter', 0, date),
+    year: getPeriodFor('year', 0, date),
+  };
+}
+
+/** Move any month/quarter/year period by a number of calendar months. */
+export function shiftPeriod(period: BillingPeriod, months: number): BillingPeriod {
+  const span =
+    (period.endDate.getFullYear() - period.startDate.getFullYear()) * 12 +
+    period.endDate.getMonth() -
+    period.startDate.getMonth() +
+    1;
+  const start = new Date(period.startDate.getFullYear(), period.startDate.getMonth() + months, 1);
+  if (span >= 12) {
+    return {
+      startDate: new Date(start.getFullYear(), 0, 1),
+      endDate: new Date(start.getFullYear(), 11, 31, 23, 59, 59, 999),
+    };
+  }
+  const firstMonth = span === 3 ? Math.floor(start.getMonth() / 3) * 3 : start.getMonth();
+  return {
+    startDate: new Date(start.getFullYear(), firstMonth, 1),
+    endDate: new Date(start.getFullYear(), firstMonth + span, 0, 23, 59, 59, 999),
+  };
+}
+
+export function periodKey(period: BillingPeriod): string {
+  const d = period.startDate;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function periodLabel(date: Date, range: BillingRange): string {
+  if (range === 'year') return `${date.getFullYear()}`;
+  if (range === 'quarter') return `Q${Math.floor(date.getMonth() / 3) + 1} ${date.getFullYear()}`;
+  return format(date, 'MMM yyyy');
+}
+
+/**
+ * A group session belongs to the class entity only — never to each enrolled
+ * student. 1-on-1 and guest sessions belong to their student/guest entity.
+ */
+export function entityForSession(
+  session: Session,
+  students: Student[],
+  classes: Class[]
+): Pick<BillingEntity, 'id' | 'name' | 'color' | 'kind'> {
+  if (session.classId) {
+    const cls = classes.find((c) => c.id === session.classId);
+    return {
+      id: `class:${session.classId}`,
+      name: cls?.name ?? 'Unknown class',
+      color: cls?.color,
+      kind: 'class',
+    };
+  }
+  if (session.studentId) {
+    const student = students.find((s) => s.id === session.studentId);
+    return {
+      id: `student:${session.studentId}`,
+      name: student?.name ?? 'Former student',
+      color: student?.color,
+      kind: 'student',
+    };
+  }
+  if (session.guestName) {
+    return { id: `guest:${session.guestName}`, name: session.guestName, kind: 'guest' };
+  }
+  return { id: 'unassigned', name: 'Unassigned', kind: 'unassigned' };
+}
+
+/** Completed sessions grouped by billable entity for one period. */
+export function buildBillingEntities(
+  sessions: Session[],
+  students: Student[],
+  classes: Class[],
+  enrollments: Enrollment[],
+  period: BillingPeriod
+): BillingEntity[] {
+  const map = new Map<string, BillingEntity>();
+  for (const session of sessions) {
+    if (session.status !== 'completed') continue;
+    const date = getBillingDate(session);
+    if (!date || !isDateInPeriod(date, period)) continue;
+    const entity = entityForSession(session, students, classes);
+    const row = map.get(entity.id) ?? { ...entity, income: 0, sessionCount: 0, hours: 0 };
+    row.income += resolveSessionCharge(session, students, enrollments, classes);
+    row.sessionCount += 1;
+    row.hours += session.durationMinutes / 60;
+    map.set(entity.id, row);
+  }
+  return Array.from(map.values()).sort((a, b) => b.income - a.income || a.name.localeCompare(b.name));
 }

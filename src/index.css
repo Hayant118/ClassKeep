@@ -21,6 +21,10 @@
   --accent-soft: #eef2ff;
   --accent-soft-strong: #e0e7ff;
 
+  /* Chart surfaces follow the active theme. */
+  --chart-grid: #e2e8f0;
+  --chart-axis: #94a3b8;
+
   /* Spacing */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -62,6 +66,8 @@
   --accent-hover: #818cf8;
   --accent-soft: rgba(99, 102, 241, 0.15);
   --accent-soft-strong: rgba(99, 102, 241, 0.25);
+  --chart-grid: #334155;
+  --chart-axis: #64748b;
 }
 
 .dark[data-accent='emerald'] {
