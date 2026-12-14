@@ -118,6 +118,8 @@ export interface CalendarPreferences {
   billingPrimaryMetric?: 'projected' | 'earned';
   /** Homepage: show the optional "Earned today" summary tile. */
   showEarnedToday?: boolean;
+  /** Calendar: overlay China public holidays and 调休 make-up workdays. */
+  showCnHolidays?: boolean;
   updatedAt: string;
 }
 
@@ -270,4 +272,8 @@ export interface CalendarEvent {
   startDate: string; // YYYY-MM-DD
   endDate: string;   // YYYY-MM-DD
   createdAt: string;
+  /** 'system' for generated public holidays; absent for user-created events. */
+  source?: 'user' | 'system';
+  /** Weekend days that become working days under China's 调休 arrangements. */
+  kind?: 'makeup-workday';
 }

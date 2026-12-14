@@ -23,6 +23,7 @@ const DEFAULT_PREFERENCES: CalendarPreferences = {
   defaultCalendarView: 'week',
   billingPrimaryMetric: 'projected',
   showEarnedToday: false,
+  showCnHolidays: true,
   updatedAt: new Date().toISOString(),
 };
 
@@ -47,6 +48,7 @@ function fromDb(row: Record<string, unknown>): CalendarPreferences {
     defaultCalendarView: (row.default_calendar_view as 'day' | 'week' | 'month') ?? 'week',
     billingPrimaryMetric: (row.billing_primary_metric as 'projected' | 'earned' | undefined) ?? 'projected',
     showEarnedToday: (row.show_earned_today as boolean | undefined) ?? false,
+    showCnHolidays: (row.show_cn_holidays as boolean | undefined) ?? true,
     updatedAt: row.updated_at as string,
   };
 }
@@ -70,6 +72,7 @@ function toDb(prefs: Partial<CalendarPreferences>): Record<string, unknown> {
   if (prefs.defaultCalendarView !== undefined) map.default_calendar_view = prefs.defaultCalendarView;
   if (prefs.billingPrimaryMetric !== undefined) map.billing_primary_metric = prefs.billingPrimaryMetric;
   if (prefs.showEarnedToday !== undefined) map.show_earned_today = prefs.showEarnedToday;
+  if (prefs.showCnHolidays !== undefined) map.show_cn_holidays = prefs.showCnHolidays;
   return map;
 }
 
@@ -144,6 +147,7 @@ export function usePreferences() {
         calendar_slot_minutes: DEFAULT_PREFERENCES.calendarSlotMinutes,
         low_balance_threshold: DEFAULT_PREFERENCES.lowBalanceThreshold,
         show_earned_today: DEFAULT_PREFERENCES.showEarnedToday,
+        show_cn_holidays: DEFAULT_PREFERENCES.showCnHolidays,
       };
 
       const { data: newData, error: insertError } = await supabase

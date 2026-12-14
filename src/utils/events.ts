@@ -7,6 +7,9 @@ function pad2(n: number): string {
 
 /** Background tint for a day covered by an event. First event of the day wins. */
 export function getEventTint(event: CalendarEvent): string {
+  if (event.kind === 'makeup-workday') {
+    return 'rgba(245, 158, 11, 0.16)';
+  }
   if (event.type === 'holiday') {
     return 'repeating-linear-gradient(45deg, rgba(107,114,128,0.15) 0px, rgba(107,114,128,0.15) 6px, transparent 6px, transparent 12px)';
   }
@@ -18,12 +21,14 @@ export function getEventTint(event: CalendarEvent): string {
 
 /** Accent color for dots / badges / borders. */
 export function getEventColor(event: CalendarEvent): string {
+  if (event.kind === 'makeup-workday') return '#f59e0b';
   if (event.type === 'holiday') return '#6b7280';
   if (event.type === 'travel') return '#2563eb';
   return event.color ?? '#3b82f6';
 }
 
 export function getEventTypeLabel(event: CalendarEvent): string {
+  if (event.kind === 'makeup-workday') return 'Make-up workday';
   if (event.type === 'holiday') return 'Holiday';
   if (event.type === 'travel') return 'Travel';
   return 'Event';

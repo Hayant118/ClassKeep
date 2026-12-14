@@ -716,7 +716,7 @@ export function SettingsView({ students = [] }: { students?: Student[] }) {
         </div>
       </DisclosureSection>
 
-      <DisclosureSection id="settings-calendar" terms="time scale start end slot timezone view" title="Calendar & Schedule" icon={<CalendarDays className="w-5 h-5 text-[var(--accent)]" />}>
+      <DisclosureSection id="settings-calendar" terms="time scale start end slot timezone view holidays china festival make-up workday" title="Calendar & Schedule" icon={<CalendarDays className="w-5 h-5 text-[var(--accent)]" />}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Time Scale</h3>
           <button
@@ -807,6 +807,25 @@ export function SettingsView({ students = [] }: { students?: Student[] }) {
               Dates and times across the app are shown in this timezone.
             </p>
           </div>
+        </div>
+
+        <div className="mt-6 pt-6 border-t border-slate-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-gray-100">China public holidays</h3>
+            <p className="text-sm text-slate-500 dark:text-gray-400 mt-1">
+              Shade official Chinese holidays and mark 调休 make-up workdays on the calendar.
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer">
+            <span className="sr-only">Show China public holidays</span>
+            <input
+              type="checkbox"
+              checked={preferences.showCnHolidays ?? true}
+              onChange={(event) => savePreferences({ showCnHolidays: event.target.checked })}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-[var(--accent-soft)] rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-[var(--accent)]"></div>
+          </label>
         </div>
       </DisclosureSection>
 

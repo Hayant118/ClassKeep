@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Check, ArrowRightLeft, X, Star } from 'lucide-react';
-import type { Session, Student, Class, Enrollment, CalendarPreferences } from '../types';
+import type { Session, Student, Class, Enrollment, CalendarPreferences, CalendarEvent } from '../types';
 import {
   formatDateKeyInTz,
   formatDisplayDateInTz,
@@ -8,6 +8,7 @@ import {
 } from '../utils/timezone';
 import { addMinutes } from '../utils/date';
 import { findOverlappingSessions, getOriginalSlot, getSessionColor, type SessionWithOverlap } from '../utils/calendar';
+import { buildEventsByDay, getEventColor, getEventTypeLabel } from '../utils/events';
 import { isSessionAutoCompleted } from '../hooks/useSessions';
 import { MovedMarker, SessionKindBadge } from '../utils/sessionSymbols';
 
@@ -46,6 +47,7 @@ interface DayViewProps {
   classes: Class[];
   enrollments: Enrollment[];
   sessions: Session[];
+  events?: CalendarEvent[];
   preferences: CalendarPreferences;
   onSlotClick: (dateKey: string, time: string) => void;
   onSessionClick?: (session: Session) => void;
@@ -59,12 +61,14 @@ export function DayView({
   classes,
   enrollments,
   sessions,
+  events = [],
   preferences,
   onSlotClick,
   onSessionClick,
 }: DayViewProps) {
   const startTimeStr = preferences.calendarStartTime.slice(0, 5);
   const dateKey = formatDateKeyInTz(day.toISOString(), timezone);
+  const dayEvents = useMemo(() => buildEventsByDay(events).get(dateKey) ?? [], [events, dateKey]);
 
   const sessionsWithOverlap = useMemo<SessionWithOverlap[]>(() => {
     const overlapIds = findOverlappingSessions(sessions);
@@ -141,6 +145,21 @@ export function DayView({
           <p className="text-sm text-slate-500 dark:text-gray-400 mt-0.5">
             {daySessions.length} session{daySessions.length === 1 ? '' : 's'}
           </p>
+          {dayEvents.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {dayEvents.map((event) => (
+                <span
+                  key={event.id}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded"
+                  style={{ color: getEventColor(event), backgroundColor: `${getEventColor(event)}1a` }}
+                  title={event.notes ?? undefined}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: getEventColor(event) }} />
+                  {event.title} · {getEventTypeLabel(event)}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <button
           type="button"

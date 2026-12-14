@@ -13,6 +13,7 @@ import { EventModal } from './EventModal';
 import { TimePicker } from './TimePicker';
 import { useSessions } from '../hooks/useSessions';
 import { useEvents } from '../hooks/useEvents';
+import { getCnHolidaysForPeriod } from '../utils/cnHolidays';
 import {
   addDaysInTz,
   addMonthsInTz,
@@ -23,6 +24,7 @@ import {
   startOfWeekInTz,
 } from '../utils/timezone';
 import { Button } from './Button';
+import { UpcomingHolidays } from './UpcomingHolidays';
 
 type CalendarView = 'day' | 'week' | 'month';
 
@@ -152,16 +154,32 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
   }, [students]);
 
   // Fetch sessions and events for a broad window around the current view
-  useEffect(() => {
+  const { windowStart, windowEnd } = useMemo(() => {
     const start = new Date(currentDate);
     start.setDate(start.getDate() - 35);
     const end = new Date(currentDate);
     end.setDate(end.getDate() + 35);
-    const startDate = start.toISOString().split('T')[0];
-    const endDate = end.toISOString().split('T')[0];
-    fetchSessions({ startDate, endDate });
-    fetchEvents({ startDate, endDate });
-  }, [currentDate, fetchSessions, fetchEvents]);
+    return {
+      windowStart: start.toISOString().split('T')[0],
+      windowEnd: end.toISOString().split('T')[0],
+    };
+  }, [currentDate]);
+
+  useEffect(() => {
+    fetchSessions({ startDate: windowStart, endDate: windowEnd });
+    fetchEvents({ startDate: windowStart, endDate: windowEnd });
+  }, [windowStart, windowEnd, fetchSessions, fetchEvents]);
+
+  const showCnHolidays = preferences.showCnHolidays ?? true;
+  const systemHolidays = useMemo(
+    () => getCnHolidaysForPeriod(windowStart, windowEnd),
+    [windowStart, windowEnd]
+  );
+  // User events come first: getEventTint uses the first event of a day.
+  const mergedEvents = useMemo(
+    () => (showCnHolidays ? [...events, ...systemHolidays] : events),
+    [events, systemHolidays, showCnHolidays]
+  );
 
   const toggleStudent = (id: string) => {
     setSelectedStudentIds((prev) => {
@@ -532,8 +550,31 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
             <span className="h-2.5 w-2.5 rounded-full border border-dashed border-cyan-500" />
             Month grid: group session
           </span>
+          {showCnHolidays && (
+            <>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="h-2.5 w-2.5 rounded-sm border border-slate-400 dark:border-gray-500"
+                  style={{ background: 'repeating-linear-gradient(45deg, rgba(107,114,128,0.35) 0px, rgba(107,114,128,0.35) 3px, transparent 3px, transparent 6px)' }}
+                />
+                Public holiday
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-400/60" />
+                Make-up workday
+              </span>
+            </>
+          )}
         </div>
       </div>
+
+      {showCnHolidays && (
+        <UpcomingHolidays
+          events={systemHolidays}
+          timezone={displayTimezone}
+          onSelect={(dateKey) => setCurrentDate(new Date(`${dateKey}T12:00:00`))}
+        />
+      )}
 
       {view === 'day' && (
         <DayView
@@ -543,6 +584,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
           classes={classes}
           enrollments={enrollments}
           sessions={filteredSessions}
+          events={mergedEvents}
           preferences={preferences}
           onSlotClick={openCreateModal}
           onSessionClick={openEditModal}
@@ -557,7 +599,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
           classes={classes}
           enrollments={enrollments}
           sessions={filteredSessions}
-          events={events}
+          events={mergedEvents}
           preferences={preferences}
           onSlotClick={openCreateModal}
           onSessionClick={openEditModal}
@@ -571,7 +613,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
           classes={classes}
           enrollments={enrollments}
           sessions={filteredSessions}
-          events={events}
+          events={mergedEvents}
           onEditEvent={openEditEventModal}
           onMonthChange={(offset) => {
             setCurrentDate(addMonthsInTz(currentDate, offset, displayTimezone));
@@ -650,7 +692,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
         students={students}
         classes={classes}
         sessions={sessions}
-        events={events}
+        events={mergedEvents}
         enrollments={enrollments}
         updateStudent={updateStudent}
         onSave={handleSaveSession}
