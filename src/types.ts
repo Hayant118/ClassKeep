@@ -16,6 +16,8 @@ export interface Student {
   prepaidThreshold?: number | null;
   /** When false, no ck_student_curricula rows are maintained for this student. */
   trackProgress: boolean;
+  /** Opt-in for group-class absence capture and catch-up reminders. */
+  catchUpTrackingEnabled?: boolean;
   /** Archived students are hidden from lists but keep their session history. */
   archivedAt?: string | null;
   /** Book pinned as the next class; null = infer from the most recent lesson log. */
@@ -181,6 +183,22 @@ export interface ReminderSettings {
   dailyDigestTime: string;
   browserNotificationsEnabled: boolean;
   updatedAt: string;
+}
+
+/** Editable reminder for material a student missed in a group class. */
+export interface CatchUpMaterial {
+  id: string;
+  userId: string;
+  studentId: string;
+  classId?: string | null;
+  sourceSessionId?: string | null;
+  sourceDate?: string | null;
+  curriculumId?: string | null;
+  material: string;
+  status: 'pending' | 'caught_up';
+  caughtUpSessionId?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
 }
 
 export interface Review {

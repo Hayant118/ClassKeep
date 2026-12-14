@@ -9,6 +9,7 @@ import { useProposals } from '../hooks/useProposals';
 import { useReminders } from '../hooks/useReminders';
 import { useCurricula } from '../hooks/useCurricula';
 import { useProgress } from '../hooks/useProgress';
+import { useCatchUpMaterials } from '../hooks/useCatchUpMaterials';
 import { SessionModal } from './SessionModal';
 import { ProgressLogModal } from './ProgressLogModal';
 import { StudentPicker } from './StudentPicker';
@@ -275,6 +276,7 @@ export function HomeView({
     fetchAllProgress,
     fetchLessonLogs,
   } = useProgress();
+  const { createForProgressPayloads, markCaughtUp } = useCatchUpMaterials();
 
   const [editingSession, setEditingSession] = useState<Session | undefined>();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -745,6 +747,9 @@ export function HomeView({
   const handleProgressSave = async (payloads: ProgressLogPayload[]) => {
     const first = payloads[0];
     const errorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Unknown error');
+    const absentIds = new Set(
+      payloads.flatMap((p) => p.absentStudents?.map((student) => student.studentId) ?? [])
+    );
 
     // Step 1: mark the session completed. This is the one write that must not
     // be lost, so nothing else runs until it succeeds.
@@ -804,7 +809,11 @@ export function HomeView({
       const memberIds = enrollments
         .filter((e) => e.classId === p.classId && e.status === 'active')
         .map((e) => e.studentId)
-        .filter((studentId) => students.find((s) => s.id === studentId)?.trackProgress !== false);
+        .filter(
+          (studentId) =>
+            !absentIds.has(studentId) &&
+            students.find((s) => s.id === studentId)?.trackProgress !== false
+        );
       for (const studentId of memberIds) {
         const existing = studentCurricula.find(
           (sc) => sc.studentId === studentId && sc.curriculumId === p.curriculumId
@@ -840,10 +849,22 @@ export function HomeView({
       }
     }
 
-    const [logResults, positionResults, pointerResults] = await Promise.all([
+    const catchUpTasks: Promise<unknown>[] = [];
+    if (absentIds.size > 0) {
+      catchUpTasks.push(createForProgressPayloads(payloads, target?.plannedDate));
+    }
+    const caughtUpIds = Array.from(
+      new Set(payloads.flatMap((p) => p.caughtUpMaterialIds ?? []))
+    );
+    if (caughtUpIds.length > 0) {
+      catchUpTasks.push(markCaughtUp(caughtUpIds, first.sessionId));
+    }
+
+    const [logResults, positionResults, pointerResults, catchUpResults] = await Promise.all([
       Promise.allSettled(logTasks),
       Promise.allSettled(positionTasks),
       Promise.allSettled(pointerTasks),
+      Promise.allSettled(catchUpTasks),
     ]);
 
     const logFailures = logResults
@@ -855,6 +876,9 @@ export function HomeView({
     const pointerFailures = pointerResults
       .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
       .map((r) => errorMessage(r.reason));
+    const catchUpFailures = catchUpResults
+      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      .map((r) => errorMessage(r.reason));
 
     // A failed curriculum upsert must not lose the taught status: the session
     // is already completed and the lesson logs are saved, so surface the
@@ -864,6 +888,9 @@ export function HomeView({
     }
     for (const message of pointerFailures) {
       toast.error(`Progress logged, but saving the next-class book failed: ${message}`);
+    }
+    for (const message of catchUpFailures) {
+      toast.error(`Progress logged, but updating catch-up reminders failed: ${message}`);
     }
 
     dismissFromBanner(first.sessionId);
@@ -1361,6 +1388,7 @@ export function HomeView({
           students={students}
           classes={classes}
           curricula={curricula}
+          enrollments={enrollments}
           onSave={handleProgressSave}
         />
       )}

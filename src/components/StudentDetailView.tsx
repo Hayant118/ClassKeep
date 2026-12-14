@@ -11,6 +11,7 @@ import { usePayments } from '../hooks/usePayments';
 import { usePreferences } from '../hooks/usePreferences';
 import { useCurricula } from '../hooks/useCurricula';
 import { useProgress } from '../hooks/useProgress';
+import { useCatchUpMaterials } from '../hooks/useCatchUpMaterials';
 import { SessionModal } from './SessionModal';
 import {
   syncStudentLowBalanceReminder,
@@ -145,6 +146,7 @@ export function StudentDetailView() {
   const { curricula, addCurriculum } = useCurricula();
   const { studentCurricula, classCurricula, lessonLogs, fetchStudentCurricula, fetchLessonLogs, addStudentCurriculum, updateStudentCurriculum } =
     useProgress();
+  const { pendingMaterials, fetchPendingByStudent } = useCatchUpMaterials();
 
   // Assign / edit curriculum modal state
   const NEW_CURRICULUM_VALUE = '__new__';
@@ -251,7 +253,8 @@ export function StudentDetailView() {
     if (!id) return;
     fetchStudentCurricula(id);
     fetchLessonLogs({ studentId: id });
-  }, [id, fetchStudentCurricula, fetchLessonLogs]);
+    fetchPendingByStudent(id);
+  }, [id, fetchStudentCurricula, fetchLessonLogs, fetchPendingByStudent]);
 
   const getCurriculumTitle = (curriculumId: string): string =>
     curricula.find((c) => c.id === curriculumId)?.title ?? 'Unknown curriculum';
@@ -1019,6 +1022,55 @@ export function StudentDetailView() {
       {/* Learning */}
       {visibleTab === 'learning' && (
         <div className="space-y-6">
+          <div className="rounded-2xl border border-amber-200/80 dark:border-amber-800/40 bg-gradient-to-br from-amber-50 via-white to-white dark:from-amber-900/20 dark:via-gray-800 dark:to-gray-800 p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">Catch-up reminders</h2>
+                <p className="mt-1 max-w-xl text-xs text-slate-600 dark:text-gray-400">
+                  When enabled, absences from group classes create editable reminders here and on that student&apos;s make-up sessions. Turning this off keeps existing reminders saved but hides the prompts.
+                </p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <span className="sr-only">Enable catch-up reminders</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(student?.catchUpTrackingEnabled)}
+                  onChange={(event) => handleUpdateStudent({ catchUpTrackingEnabled: event.target.checked })}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-amber-100 dark:peer-focus:ring-amber-900/40 rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-amber-500"></div>
+              </label>
+            </div>
+            {student?.catchUpTrackingEnabled && (
+              <div className="mt-4 border-t border-amber-200/70 dark:border-amber-800/40 pt-3">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                  Pending material
+                </h3>
+                {pendingMaterials.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
+                    Nothing to catch up on. Missed group-class material will appear here.
+                  </p>
+                ) : (
+                  <ul className="mt-2 space-y-2">
+                    {pendingMaterials.map((item) => (
+                      <li
+                        key={item.id}
+                        className="rounded-lg border-l-2 border-amber-400 bg-white/80 dark:bg-gray-800/80 px-3 py-2 shadow-sm"
+                      >
+                        <p className="text-sm text-slate-800 dark:text-gray-100">{item.material}</p>
+                        <p className="mt-1 text-[11px] text-slate-500 dark:text-gray-400">
+                          {item.classId ? classes.find((c) => c.id === item.classId)?.name ?? 'Group class' : 'Group class'}
+                          {item.sourceDate && ` · ${formatDate(item.sourceDate)}`}
+                          {item.curriculumId && ` · ${getCurriculumTitle(item.curriculumId)}`}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Learning</h2>

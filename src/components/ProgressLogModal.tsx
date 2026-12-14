@@ -1,7 +1,8 @@
 // src/components/ProgressLogModal.tsx
 import { useEffect, useMemo, useState } from 'react';
-import type { Class, Curriculum, Session, Student } from '../types';
+import type { CatchUpMaterial, Class, Curriculum, Enrollment, Session, Student } from '../types';
 import { useProgress } from '../hooks/useProgress';
+import { useCatchUpMaterials } from '../hooks/useCatchUpMaterials';
 import { Button } from './Button';
 
 export interface ProgressLogPayload {
@@ -14,6 +15,8 @@ export interface ProgressLogPayload {
   progressType: 'group' | 'individual';
   /** Book pinned as the next class: the student's or the class's next_curriculum_id. */
   nextCurriculumId?: string;
+  absentStudents?: { studentId: string; material: string }[];
+  caughtUpMaterialIds?: string[];
 }
 
 interface ProgressLogModalProps {
@@ -23,6 +26,8 @@ interface ProgressLogModalProps {
   students: Student[];
   classes: Class[];
   curricula: Curriculum[];
+  enrollments?: Enrollment[];
+  isCatchUpOverride?: boolean;
   onSave: (payloads: ProgressLogPayload[]) => Promise<void>;
 }
 
@@ -33,9 +38,12 @@ export function ProgressLogModal({
   students,
   classes,
   curricula,
+  enrollments = [],
+  isCatchUpOverride,
   onSave,
 }: ProgressLogModalProps) {
   const isGroup = Boolean(session.classId);
+  const isCatchUp = isCatchUpOverride ?? (!isGroup && Boolean(session.isAdditional));
   const {
     classCurricula,
     studentCurricula,
@@ -57,6 +65,14 @@ export function ProgressLogModal({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [entries, setEntries] = useState<Record<string, { covered: string; nextUp: string }>>({});
 
+  const [absenceOpen, setAbsenceOpen] = useState(false);
+  const [absences, setAbsences] = useState<Record<string, { absent: boolean; material: string; edited: boolean }>>({});
+  const [caughtUpIds, setCaughtUpIds] = useState<Set<string>>(() => new Set());
+  const { pendingMaterials, fetchPendingByStudent } = useCatchUpMaterials();
+
+  const materialText = (coveredValue: string, nextUpValue?: string) =>
+    `Covered: ${coveredValue}${nextUpValue ? ` · Next: ${nextUpValue}` : ''}`;
+
   // Load curriculum links for this class/student so the dropdown can be
   // limited to active curricula and "Next up" can be auto-suggested.
   useEffect(() => {
@@ -77,11 +93,35 @@ export function ProgressLogModal({
       setNextClassId('');
       setSelectedIds([]);
       setEntries({});
+      setAbsenceOpen(false);
+      setAbsences({});
+      setCaughtUpIds(new Set());
       setSaving(false);
     }
   }, [isOpen, session.id]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    if (isCatchUp && session.studentId && students.find((s) => s.id === session.studentId)?.catchUpTrackingEnabled) {
+      fetchPendingByStudent(session.studentId);
+    }
+  }, [isOpen, isCatchUp, session.studentId, students, fetchPendingByStudent]);
+
   const links = isGroup ? classCurricula : studentCurricula;
+
+  const trackedStudents = useMemo(
+    () =>
+      isGroup && session.classId
+        ? enrollments
+            .filter((enrollment) => enrollment.classId === session.classId && enrollment.status === 'active')
+            .map((enrollment) => students.find((student) => student.id === enrollment.studentId))
+            .filter(
+              (student): student is Student =>
+                Boolean(student?.catchUpTrackingEnabled && student.trackProgress !== false)
+            )
+        : [],
+    [isGroup, session.classId, enrollments, students]
+  );
 
   // Curricula with an active link for this class/student; fall back to all
   // curricula when nothing has been linked yet.
@@ -147,6 +187,57 @@ export function ProgressLogModal({
     setNextUp('');
   };
 
+  const toggleAbsence = (studentId: string) => {
+    setAbsences((previous) => {
+      const current = previous[studentId];
+      const absent = !current?.absent;
+      return {
+        ...previous,
+        [studentId]: {
+          absent,
+          material: absent ? (current?.material ?? materialText(covered, nextUp)) : '',
+          edited: absent ? (current?.edited ?? false) : false,
+        },
+      };
+    });
+  };
+
+  const updateAbsenceMaterial = (studentId: string, value: string) => {
+    setAbsences((previous) => ({
+      ...previous,
+      [studentId]: { absent: true, material: value, edited: true },
+    }));
+  };
+
+  const toggleCaughtUp = (id: string) => {
+    setCaughtUpIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const syncPrefilledMaterials = (previous: typeof absences, coveredValue: string, nextUpValue: string) => {
+    const next = { ...previous };
+    for (const [studentId, entry] of Object.entries(next)) {
+      if (entry.absent && !entry.edited) {
+        next[studentId] = { ...entry, material: materialText(coveredValue, nextUpValue) };
+      }
+    }
+    return next;
+  };
+
+  const changeCovered = (value: string) => {
+    setCovered(value);
+    setAbsences((previous) => syncPrefilledMaterials(previous, value, nextUp));
+  };
+
+  const changeNextUp = (value: string) => {
+    setNextUp(value);
+    setAbsences((previous) => syncPrefilledMaterials(previous, covered, value));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
@@ -180,6 +271,29 @@ export function ProgressLogModal({
           nextCurriculumId: nextClassChoice,
         },
       ];
+    }
+
+    const absentRows = Object.entries(absences)
+      .filter(([, entry]) => entry.absent)
+      .map(([studentId, entry]) => ({
+        studentId,
+        material: entry.material,
+        edited: entry.edited,
+      }));
+    if (absentRows.length > 0) {
+      payloads = payloads.map((payload) => ({
+        ...payload,
+        absentStudents: absentRows.map((row) => ({
+          studentId: row.studentId,
+          material: row.edited ? row.material : materialText(payload.covered, payload.nextUp),
+        })),
+      }));
+    }
+    if (isCatchUp && caughtUpIds.size > 0) {
+      payloads = payloads.map((payload) => ({
+        ...payload,
+        caughtUpMaterialIds: Array.from(caughtUpIds),
+      }));
     }
 
     // Show the saving state immediately, before any network round trip.
@@ -307,7 +421,7 @@ export function ProgressLogModal({
                 <input
                   type="text"
                   value={covered}
-                  onChange={(e) => setCovered(e.target.value)}
+                  onChange={(e) => changeCovered(e.target.value)}
                   placeholder="e.g., Unit 3B, p.45-48"
                   className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
@@ -320,13 +434,96 @@ export function ProgressLogModal({
                 <input
                   type="text"
                   value={nextUp}
-                  onChange={(e) => setNextUp(e.target.value)}
+                  onChange={(e) => changeNextUp(e.target.value)}
                   placeholder="e.g., Unit 3C, p.49-52"
                   className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
             </>
           )}
+
+          {isGroup && trackedStudents.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-amber-200/70 bg-amber-50/50 dark:border-amber-800/40 dark:bg-amber-900/10">
+              <button
+                type="button"
+                onClick={() => setAbsenceOpen((open) => !open)}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium text-amber-800 dark:text-amber-300"
+                aria-expanded={absenceOpen}
+              >
+                <span>Absent students ({Object.values(absences).filter((entry) => entry.absent).length})</span>
+                <span className="text-xs font-normal">{absenceOpen ? 'Hide' : 'Review'}</span>
+              </button>
+              {absenceOpen && (
+                <div className="space-y-2 border-t border-amber-200/70 px-3 py-3 dark:border-amber-800/40">
+                  {trackedStudents.map((student) => {
+                    const entry = absences[student.id];
+                    return (
+                      <div
+                        key={student.id}
+                        className={`rounded-lg border p-2.5 ${
+                          entry?.absent
+                            ? 'border-amber-300 bg-white/80 dark:border-amber-700 dark:bg-gray-800/80'
+                            : 'border-transparent'
+                        }`}
+                      >
+                        <label className="flex cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(entry?.absent)}
+                            onChange={() => toggleAbsence(student.id)}
+                            className="w-4 h-4 rounded border-slate-300 dark:border-gray-600 text-amber-600 focus:ring-amber-500"
+                          />
+                          <span className="text-sm font-medium text-slate-800 dark:text-gray-100">{student.name}</span>
+                        </label>
+                        {entry?.absent && (
+                          <input
+                            type="text"
+                            value={entry.material}
+                            onChange={(event) => updateAbsenceMaterial(student.id, event.target.value)}
+                            placeholder={`Covered: ${covered || 'Unit 3B, p.45-48'}${nextUp ? ` · Next: ${nextUp}` : ''}`}
+                            className="mt-2 w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {isCatchUp &&
+            students.find((student) => student.id === session.studentId)?.catchUpTrackingEnabled && (
+              <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 p-3 dark:border-amber-800/40 dark:bg-amber-900/10">
+                <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-300">Missed material</h3>
+                {pendingMaterials.length === 0 ? (
+                  <p className="mt-1 text-xs text-slate-500 dark:text-gray-400">
+                    No catch-up reminders are waiting for this student.
+                  </p>
+                ) : (
+                  <ul className="mt-2 space-y-2">
+                    {pendingMaterials.map((item: CatchUpMaterial) => (
+                      <li key={item.id} className="rounded-lg border-l-2 border-amber-400 bg-white/80 px-3 py-2 dark:bg-gray-800/80">
+                        <label className="flex cursor-pointer items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={caughtUpIds.has(item.id)}
+                            onChange={() => toggleCaughtUp(item.id)}
+                            className="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-gray-600 text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span>
+                            <span className="block text-sm text-slate-800 dark:text-gray-100">{item.material}</span>
+                            <span className="block text-[11px] text-slate-500 dark:text-gray-400">
+                              Caught up in this lesson
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
           {nextClassOptions.length > 0 && (
             <div>

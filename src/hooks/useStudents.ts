@@ -19,6 +19,7 @@ function fromDb(row: Record<string, unknown>): Student {
     prepaidBalance: (row.prepaid_balance as number | null | undefined) ?? null,
     prepaidThreshold: (row.prepaid_threshold as number | null | undefined) ?? null,
     trackProgress: (row.track_progress as boolean | undefined) ?? true,
+    catchUpTrackingEnabled: (row.catch_up_tracking_enabled as boolean | undefined) ?? false,
     archivedAt: (row.archived_at as string | null | undefined) ?? null,
     nextCurriculumId: (row.next_curriculum_id as string | null | undefined) ?? null,
     notes: (row.notes as string) ?? '',
@@ -38,6 +39,8 @@ function toDb(student: Partial<Student>): Record<string, unknown> {
   if (student.prepaidBalance !== undefined) map.prepaid_balance = student.prepaidBalance;
   if (student.prepaidThreshold !== undefined) map.prepaid_threshold = student.prepaidThreshold;
   if (student.trackProgress !== undefined) map.track_progress = student.trackProgress;
+  if (student.catchUpTrackingEnabled !== undefined)
+    map.catch_up_tracking_enabled = student.catchUpTrackingEnabled;
   if (student.archivedAt !== undefined) map.archived_at = student.archivedAt;
   if (student.nextCurriculumId !== undefined) map.next_curriculum_id = student.nextCurriculumId;
   if (student.notes !== undefined) map.notes = student.notes;

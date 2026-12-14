@@ -10,6 +10,7 @@ import {
   correctPrepaidSessionCharge,
 } from '../utils/prepaid';
 import { findEventForDate, getEventTypeLabel } from '../utils/events';
+import { useCatchUpMaterials } from '../hooks/useCatchUpMaterials';
 import type { Session, Student, Class, Enrollment, Guest, CalendarEvent, Curriculum } from '../types';
 import { Button } from './Button';
 import { ProgressLogModal } from './ProgressLogModal';
@@ -173,6 +174,11 @@ export function SessionModal({
   const [weeksText, setWeeksText] = useState('4');
   const [studentSearch, setStudentSearch] = useState('');
   const [isProgressLogOpen, setIsProgressLogOpen] = useState(false);
+  const { pendingMaterials, fetchPendingByStudent } = useCatchUpMaterials();
+  const catchUpStudent =
+    !classId && studentId
+      ? students.find((student) => student.id === studentId && student.catchUpTrackingEnabled)
+      : undefined;
 
   // Group-only students are hidden from 1-on-1 selection unless they also
   // have at least one 1-on-1 session on record. Without session data
@@ -256,6 +262,15 @@ export function SessionModal({
       setStudentSearch('');
     }
   }, [isOpen, session, initialDate, initialTime, classes, students]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (isAdditional && catchUpStudent) {
+      fetchPendingByStudent(catchUpStudent.id);
+    } else {
+      fetchPendingByStudent('');
+    }
+  }, [isOpen, isAdditional, catchUpStudent, fetchPendingByStudent]);
 
   // Weeks is edited as free text and only parsed/clamped into repeatWeeks on
   // blur or Enter, so intermediate keystrokes are never mangled mid-edit.
@@ -742,6 +757,28 @@ export function SessionModal({
             <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">
               Mark classes outside the regular schedule (make-ups, extra sessions)
             </p>
+            {isAdditional && catchUpStudent && (
+              <div className="mt-2 rounded-lg border border-amber-200/70 bg-amber-50/60 p-2.5 dark:border-amber-800/40 dark:bg-amber-900/15">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                  <TriangleAlert className="h-3.5 w-3.5" />
+                  {pendingMaterials.length} pending catch-up reminder{pendingMaterials.length === 1 ? '' : 's'} for {catchUpStudent.name}
+                </div>
+                {pendingMaterials.length > 0 && (
+                  <ul className="mt-1.5 space-y-1">
+                    {pendingMaterials.slice(0, 4).map((item) => (
+                      <li key={item.id} className="truncate text-[11px] text-slate-700 dark:text-gray-200">
+                        • {item.material}
+                      </li>
+                    ))}
+                    {pendingMaterials.length > 4 && (
+                      <li className="text-[11px] text-amber-700 dark:text-amber-300">
+                        +{pendingMaterials.length - 4} more
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           <div>
@@ -787,6 +824,8 @@ export function SessionModal({
           students={students}
           classes={classes}
           curricula={curricula}
+          enrollments={enrollments}
+          isCatchUpOverride={!classId && isAdditional}
           onSave={async (payloads) => {
             try {
               await onLogProgress?.(payloads);
