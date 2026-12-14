@@ -12,6 +12,7 @@ import {
   CreditCard,
   Download,
   FileText,
+  Home,
   Monitor,
   Moon,
   Palette,
@@ -806,6 +807,27 @@ export function SettingsView({ students = [] }: { students?: Student[] }) {
               Dates and times across the app are shown in this timezone.
             </p>
           </div>
+        </div>
+      </DisclosureSection>
+
+      <DisclosureSection id="settings-homepage" terms="homepage dashboard earned today income tile widget customize" title="Homepage" icon={<Home className="w-5 h-5 text-[var(--accent)]" />}>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-gray-100">Earned today</h3>
+            <p className="text-sm text-slate-500 dark:text-gray-400 mt-1">
+              Show a tile on the homepage with income from sessions completed today. Group classes count once, regardless of roster size.
+            </p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer">
+            <span className="sr-only">Show earned today on the homepage</span>
+            <input
+              type="checkbox"
+              checked={preferences.showEarnedToday ?? false}
+              onChange={(event) => savePreferences({ showEarnedToday: event.target.checked })}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-[var(--accent-soft)] dark:peer-focus:ring-[var(--accent-soft)] rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-[var(--accent)]"></div>
+          </label>
         </div>
       </DisclosureSection>
 

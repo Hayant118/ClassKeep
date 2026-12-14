@@ -114,6 +114,8 @@ export interface CalendarPreferences {
   defaultCalendarView?: 'day' | 'week' | 'month';
   /** Billing view: which income metric shows as the large headline number. */
   billingPrimaryMetric?: 'projected' | 'earned';
+  /** Homepage: show the optional "Earned today" summary tile. */
+  showEarnedToday?: boolean;
   updatedAt: string;
 }
 

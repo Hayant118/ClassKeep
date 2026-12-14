@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Clock, AlertTriangle, ClipboardCheck, Sun, X, Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowRightLeft, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePreferences } from '../hooks/usePreferences';
-import { formatMoney, resolveSessionCharge } from '../utils/billing';
+import { formatMoney, getBillingDate, resolveSessionCharge } from '../utils/billing';
 import { useProposals } from '../hooks/useProposals';
 import { useReminders } from '../hooks/useReminders';
 import { useCurricula } from '../hooks/useCurricula';
@@ -442,6 +442,21 @@ export function HomeView({
           (session.status === 'scheduled' || session.status === 'completed')
       ).length,
     [sessions, today]
+  );
+
+  const earnedToday = useMemo(
+    () =>
+      sessions
+        .filter(
+          (session) =>
+            session.status === 'completed' && getBillingDate(session) === today
+        )
+        .reduce(
+          (total, session) =>
+            total + resolveSessionCharge(session, students, enrollments, classes),
+          0
+        ),
+    [sessions, today, students, enrollments, classes]
   );
 
   // Post-class summary: scheduled sessions that still need marking.
@@ -1045,6 +1060,17 @@ export function HomeView({
                 <div className="text-2xl font-bold text-indigo-700 dark:text-indigo-300">{todaysSessionsCount}</div>
                 <div className="text-xs text-indigo-600 dark:text-indigo-400 mt-0.5">Session{todaysSessionsCount !== 1 ? 's' : ''} today</div>
               </div>
+              {preferences.showEarnedToday && (
+                <div
+                  className="bg-emerald-50 dark:bg-emerald-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]"
+                  title="Income from sessions completed today"
+                >
+                  <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
+                    {formatMoney(earnedToday, currency)}
+                  </div>
+                  <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">Earned today</div>
+                </div>
+              )}
               <div className="bg-amber-50 dark:bg-amber-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]">
                 <div className="text-2xl font-bold text-amber-700 dark:text-amber-300">{pendingProposalsCount}</div>
                 <div className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">

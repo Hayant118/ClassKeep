@@ -22,6 +22,7 @@ const DEFAULT_PREFERENCES: CalendarPreferences = {
   lowBalanceThreshold: 300,
   defaultCalendarView: 'week',
   billingPrimaryMetric: 'projected',
+  showEarnedToday: false,
   updatedAt: new Date().toISOString(),
 };
 
@@ -45,6 +46,7 @@ function fromDb(row: Record<string, unknown>): CalendarPreferences {
     lowBalanceThreshold: (row.low_balance_threshold as number) ?? 300,
     defaultCalendarView: (row.default_calendar_view as 'day' | 'week' | 'month') ?? 'week',
     billingPrimaryMetric: (row.billing_primary_metric as 'projected' | 'earned' | undefined) ?? 'projected',
+    showEarnedToday: (row.show_earned_today as boolean | undefined) ?? false,
     updatedAt: row.updated_at as string,
   };
 }
@@ -67,6 +69,7 @@ function toDb(prefs: Partial<CalendarPreferences>): Record<string, unknown> {
   if (prefs.lowBalanceThreshold !== undefined) map.low_balance_threshold = prefs.lowBalanceThreshold;
   if (prefs.defaultCalendarView !== undefined) map.default_calendar_view = prefs.defaultCalendarView;
   if (prefs.billingPrimaryMetric !== undefined) map.billing_primary_metric = prefs.billingPrimaryMetric;
+  if (prefs.showEarnedToday !== undefined) map.show_earned_today = prefs.showEarnedToday;
   return map;
 }
 
@@ -140,6 +143,7 @@ export function usePreferences() {
         calendar_end_time: DEFAULT_PREFERENCES.calendarEndTime,
         calendar_slot_minutes: DEFAULT_PREFERENCES.calendarSlotMinutes,
         low_balance_threshold: DEFAULT_PREFERENCES.lowBalanceThreshold,
+        show_earned_today: DEFAULT_PREFERENCES.showEarnedToday,
       };
 
       const { data: newData, error: insertError } = await supabase
