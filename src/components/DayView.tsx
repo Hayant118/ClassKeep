@@ -9,7 +9,7 @@ import {
 import { addMinutes } from '../utils/date';
 import { findOverlappingSessions, getOriginalSlot, getSessionColor, type SessionWithOverlap } from '../utils/calendar';
 import { isSessionAutoCompleted } from '../hooks/useSessions';
-import { MovedMarker } from '../utils/sessionSymbols';
+import { MovedMarker, SessionKindBadge } from '../utils/sessionSymbols';
 
 function StatusIcon({ status }: { status: Session['status'] }) {
   const className = 'w-4 h-4 flex-shrink-0';
@@ -118,6 +118,7 @@ export function DayView({
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-slate-900 dark:text-gray-100 truncate flex items-center gap-1.5">
             <span className="truncate">{displayName}</span>
+            <SessionKindBadge session={session} />
             <StatusIcon status={session.status} />
             {isOverride && <span title="Rate override">⚡</span>}
           </div>

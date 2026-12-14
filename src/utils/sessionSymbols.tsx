@@ -1,5 +1,72 @@
 import type { ReactElement } from 'react';
+import { UserPlus, UserRound, Users } from 'lucide-react';
 import type { Session } from '../types';
+
+type SessionKind = 'group' | 'one-on-one' | 'guest';
+
+function getSessionKind(session: Session): SessionKind {
+  if (session.classId) return 'group';
+  if (session.guestName) return 'guest';
+  return 'one-on-one';
+}
+
+function getSessionKindLabel(kind: SessionKind): string {
+  return kind === 'group' ? 'Group class' : kind === 'guest' ? 'Guest' : '1-on-1';
+}
+
+/** Compact badge that makes group classes distinguishable from 1-on-1 sessions. */
+export function SessionKindBadge({
+  session,
+  compact = false,
+}: {
+  session: Session;
+  compact?: boolean;
+}): ReactElement {
+  const kind = getSessionKind(session);
+  const Icon = kind === 'group' ? Users : kind === 'guest' ? UserPlus : UserRound;
+  const label = getSessionKindLabel(kind);
+  return (
+    <span
+      title={`${label} session`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-md font-medium ${
+        compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'
+      } ${
+        kind === 'group'
+          ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 ring-1 ring-inset ring-cyan-500/40'
+          : 'bg-slate-500/10 text-slate-600 dark:text-gray-300'
+      }`}
+    >
+      <Icon className={compact ? 'h-2.5 w-2.5' : 'h-3 w-3'} />
+      {!compact && label}
+    </span>
+  );
+}
+
+/** Status symbol with a dashed cyan ring for group sessions in dense grids. */
+export function SessionGridSymbol({
+  session,
+  isSource,
+  className = 'h-4 w-4',
+  title,
+}: {
+  session: Session;
+  isSource?: boolean;
+  className?: string;
+  title?: string;
+}): ReactElement {
+  const kind = getSessionKind(session);
+  return (
+    <span
+      className={`relative inline-flex shrink-0 items-center justify-center ${className}`}
+      title={title ?? `${getSessionKindLabel(kind)} session`}
+    >
+      {kind === 'group' && (
+        <span className="absolute inset-0 rounded-full border border-dashed border-cyan-500" aria-hidden="true" />
+      )}
+      <SessionSymbol session={session} isSource={isSource} />
+    </span>
+  );
+}
 
 // Status symbols mirroring ReviewExport.tsx SYMBOLS.
 // The symbol indicates session status; student/class color is shown by the surrounding UI.

@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
-import { Check, Settings, CalendarPlus, Search, X } from 'lucide-react';
+import { Check, Settings, CalendarPlus, Search, UserRound, Users, X } from 'lucide-react';
 import type { Session, Student, Class, Enrollment, CalendarEvent } from '../types';
 import { usePreferences } from '../hooks/usePreferences';
 import { assignColor, normalizeColor } from '../utils/colors';
@@ -500,6 +500,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
                 className="w-2 h-2 rounded-full"
                 style={{ backgroundColor: studentChipColors.get(student.id) }}
               />
+              <UserRound className="h-3 w-3 shrink-0 text-slate-400 dark:text-gray-500" />
               <span className={selectedStudentIds.has(student.id) ? '' : 'line-through'}>{student.name}</span>
             </button>
           ))}
@@ -509,6 +510,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
                 className="w-2 h-2 rounded-full"
                 style={{ backgroundColor: cls.color || '#6366f1' }}
               />
+              <Users className="h-3 w-3 shrink-0 text-slate-400 dark:text-gray-500" />
               <span className={selectedClassIds.has(cls.id) ? '' : 'line-through'}>{cls.name}</span>
             </button>
           ))}
@@ -518,6 +520,18 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
           {filterTab === 'classes' && visibleGroupClasses.length === 0 && (
             <span className="text-xs text-slate-400 dark:text-gray-500 py-1">No classes match</span>
           )}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-gray-400">
+          <span className="inline-flex items-center gap-1">
+            <UserRound className="h-3 w-3" /> 1-on-1
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Users className="h-3 w-3" /> Group class
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2.5 w-2.5 rounded-full border border-dashed border-cyan-500" />
+            Month grid: group session
+          </span>
         </div>
       </div>
 

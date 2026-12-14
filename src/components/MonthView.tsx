@@ -13,7 +13,7 @@ import { findOverlappingSessions, getOriginalSlot, type SessionWithOverlap } fro
 import { buildEventsByDay, getEventColor, getEventTint, getEventTypeLabel } from '../utils/events';
 import { SessionCard } from './SessionCard';
 import { X } from './icons';
-import { SessionSymbol, MovedMarker } from '../utils/sessionSymbols';
+import { SessionGridSymbol, MovedMarker } from '../utils/sessionSymbols';
 
 interface MonthViewProps {
   monthStart: Date;
@@ -351,14 +351,24 @@ export function MonthView({
                   </div>
                 )}
                 <div className="flex flex-wrap gap-0.5 sm:gap-1 mt-1">
-                  {dayEntries.slice(0, 6).map((entry) => (
-                    <span
-                      key={entry.session.id}
-                      className="inline-flex w-3.5 h-3.5 sm:w-4 sm:h-4 [&_svg]:w-full [&_svg]:h-full"
-                    >
-                      <SessionSymbol session={entry.session} />
-                    </span>
-                  ))}
+                  {dayEntries.slice(0, 6).map((entry) => {
+                    const session = entry.session;
+                    const name = session.classId
+                      ? (classes.find((c) => c.id === session.classId)?.name ?? 'Class')
+                      : session.guestName
+                        ? `Guest: ${session.guestName}`
+                        : (students.find((s) => s.id === session.studentId)?.name ?? 'Student');
+                    return (
+                      <SessionGridSymbol
+                        key={session.id}
+                        session={session}
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+                        title={`${name} · ${session.plannedTime.slice(0, 5)}${
+                          session.classId ? ' · group class' : ' · 1-on-1'
+                        }`}
+                      />
+                    );
+                  })}
                   {dayEntries.length > 6 && (
                     <span className="text-[9px] sm:text-[10px] text-slate-500 dark:text-gray-400 leading-none">+{dayEntries.length - 6}</span>
                   )}

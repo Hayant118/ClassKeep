@@ -10,7 +10,7 @@ import {
 import { addMinutes, getTimeSlots, getSessionPosition, getTimeFromClickY } from '../utils/date';
 import { findOverlappingSessions, getOriginalSlot, getSessionColor, type SessionWithOverlap } from '../utils/calendar';
 import { isSessionAutoCompleted } from '../hooks/useSessions';
-import { SessionSymbol, MovedMarker } from '../utils/sessionSymbols';
+import { SessionSymbol, MovedMarker, SessionKindBadge } from '../utils/sessionSymbols';
 import { buildEventsByDay, getEventColor, getEventTint, getEventTypeLabel } from '../utils/events';
 
 const ROW_HEIGHT_PX = 40;
@@ -154,6 +154,7 @@ export function WeekView({
             <SessionSymbol session={session} />
           </span>
           <span className="truncate">{displayName}</span>
+          <SessionKindBadge session={session} compact />
           <StatusIcon status={session.status} />
           {isOverride && <span className="ml-1">⚡</span>}
         </div>
@@ -260,9 +261,10 @@ export function WeekView({
       >
         <SessionSymbol session={session} />
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-slate-900 dark:text-gray-100 truncate">
-            {displayName}
-            {isOverride && <span className="ml-1" title="Rate override">⚡</span>}
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-gray-100">
+            <span className="truncate">{displayName}</span>
+            <SessionKindBadge session={session} />
+            {isOverride && <span title="Rate override">⚡</span>}
           </div>
           <div className="text-xs text-slate-600 dark:text-gray-400">
             {startTime.slice(0, 5)} - {endTime.slice(0, 5)} ({session.durationMinutes}m)

@@ -3,6 +3,7 @@ import type { Student } from '../types';
 import { isSessionAutoCompleted } from '../hooks/useSessions';
 import { Check, ArrowRightLeft, X, Star } from 'lucide-react';
 import { getSessionColor, type SessionWithOverlap } from '../utils/calendar';
+import { SessionKindBadge } from '../utils/sessionSymbols';
 import { addMinutes } from '../utils/date';
 
 function StatusIcon({ status }: { status: SessionWithOverlap['status'] }) {
@@ -53,6 +54,7 @@ export function SessionCard({ session, student, fallbackName, timezone, students
           <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-3">
             <span className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
             <span className="truncate">{displayName}</span>
+            <SessionKindBadge session={session} />
             <StatusIcon status={session.status} />
             {isOverride && <span title="Rate override">⚡</span>}
           </div>
