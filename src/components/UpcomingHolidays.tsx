@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useMemo } from 'react';
 import { CalendarDays } from 'lucide-react';
 import type { CalendarEvent } from '../types';
@@ -22,6 +23,7 @@ function shortRange(event: CalendarEvent): string {
 }
 
 export function UpcomingHolidays({ events, timezone, onSelect }: UpcomingHolidaysProps) {
+  const { t } = useI18n();
   const todayKey = formatDateKeyInTz(new Date().toISOString(), timezone);
 
   const items = useMemo(() => {
@@ -42,9 +44,9 @@ export function UpcomingHolidays({ events, timezone, onSelect }: UpcomingHoliday
     <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-2">
         <CalendarDays className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-        <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">Coming up in China</h3>
+        <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">{t('calendar.comingUp')}</h3>
         <span className="text-[11px] text-amber-700/80 dark:text-amber-400/80">
-          Public holidays &amp; make-up workdays — tap to jump
+          {t('calendar.comingUpHint')}
         </span>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -65,7 +67,7 @@ export function UpcomingHolidays({ events, timezone, onSelect }: UpcomingHoliday
                 </span>
               </span>
               <span className="shrink-0 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                {daysAway === 0 ? 'Today' : `${daysAway}d`}
+                {daysAway === 0 ? t('common.today') : t('calendar.daysAway', { days: daysAway })}
               </span>
             </button>
           );

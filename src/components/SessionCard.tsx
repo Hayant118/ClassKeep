@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 // SessionCard.tsx
 import type { Student } from '../types';
 import { isSessionAutoCompleted } from '../hooks/useSessions';
@@ -33,14 +34,15 @@ interface SessionCardProps {
 }
 
 export function SessionCard({ session, student, fallbackName, timezone, students, onEdit, onDelete }: SessionCardProps) {
+  const { t } = useI18n();
   const color = getSessionColor(session, students);
   const isOverride = session.rateMode === 'override';
   const isAutoCompleted = isSessionAutoCompleted(session.id);
   const startTime = session.plannedTime.slice(0, 5);
   const endTime = addMinutes(startTime, session.durationMinutes);
   const displayName = session.classId
-    ? (fallbackName ?? 'Unknown')
-    : (student?.name ?? 'Unknown');
+    ? (fallbackName ?? t('common.unknown'))
+    : (student?.name ?? t('common.unknown'));
 
   return (
     <div
@@ -56,7 +58,7 @@ export function SessionCard({ session, student, fallbackName, timezone, students
             <span className="truncate">{displayName}</span>
             <SessionKindBadge session={session} />
             <StatusIcon status={session.status} />
-            {isOverride && <span title="Rate override">⚡</span>}
+            {isOverride && <span title={t('common.rateOverride')}>⚡</span>}
           </div>
           <div className="text-slate-600 dark:text-gray-400 mt-0.5">
             {startTime} - {endTime} ({session.durationMinutes}m)

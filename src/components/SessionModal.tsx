@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { TriangleAlert } from 'lucide-react';
@@ -64,19 +65,25 @@ type SessionPayload = Omit<Session, 'id' | 'userId' | 'createdAt'>;
 
 const DURATION_OPTIONS = [30, 60, 90, 120, 150];
 
-const ALL_STATUS_OPTIONS: { value: Session['status']; label: string }[] = [
-  { value: 'scheduled', label: 'Scheduled' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'moved', label: 'Moved' },
-  { value: 'cancelled', label: 'Cancelled' },
-  { value: 'holiday', label: 'Holiday' },
-];
-
-const COMPLETED_STATUS_OPTIONS: { value: Session['status']; label: string }[] = [
-  { value: 'moved', label: 'Moved' },
-  { value: 'cancelled', label: 'Cancelled' },
-  { value: 'holiday', label: 'Holiday' },
-];
+function getStatusOptions(
+  completedOnly: boolean,
+  t: ReturnType<typeof useI18n>['t']
+): { value: Session['status']; label: string }[] {
+  if (completedOnly) {
+    return [
+      { value: 'moved', label: t('common.moved') },
+      { value: 'cancelled', label: t('common.cancelled') },
+      { value: 'holiday', label: t('common.holiday') },
+    ];
+  }
+  return [
+    { value: 'scheduled', label: t('common.scheduled') },
+    { value: 'completed', label: t('common.completed') },
+    { value: 'moved', label: t('common.moved') },
+    { value: 'cancelled', label: t('common.cancelled') },
+    { value: 'holiday', label: t('common.holiday') },
+  ];
+}
 
 interface ChargeInput {
   rateMode: Session['rateMode'];
@@ -146,9 +153,10 @@ export function SessionModal({
   onDelete,
   onMoveRequest,
 }: SessionModalProps) {
+  const { t } = useI18n();
   const isEditing = !!session;
   const isEditingCompleted = isEditing && session?.status === 'completed';
-  const statusOptions = isEditingCompleted ? COMPLETED_STATUS_OPTIONS : ALL_STATUS_OPTIONS;
+  const statusOptions = getStatusOptions(isEditingCompleted, t);
 
   const [classId, setClassId] = useState('');
   const [studentId, setStudentId] = useState('');
@@ -348,12 +356,12 @@ export function SessionModal({
     const selectionCount = (classId ? 1 : 0) + studentCount + (guestName ? 1 : 0);
 
     if (selectionCount === 0) {
-      toast.error('Please select a student, group class, or guest');
+      toast.error(t('session.selectTarget'));
       return;
     }
 
     if (selectionCount > 1) {
-      toast.error('Please select only one of student, group class, or guest');
+      toast.error(t('session.selectOneOnly'));
       return;
     }
 
@@ -499,7 +507,7 @@ export function SessionModal({
             : s.classId
               ? classes.find((c) => c.id === s.classId)?.name
               : s.guestName;
-          return `This conflicts with ${name ?? 'another session'} at ${s.plannedTime}. Schedule anyway?`;
+          return t('session.conflict', { name: name ?? t('common.unknown'), time: s.plannedTime });
         };
         const lines = [...new Map(conflicts.map((c) => [describe(c), c])).keys()].slice(0, 3);
         if (!confirm(lines.join('\n'))) return;
@@ -530,13 +538,13 @@ export function SessionModal({
 
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save session');
+      toast.error(err instanceof Error ? err.message : t('session.failedSave'));
     }
   };
 
   const handleDelete = () => {
     if (!session) return;
-    if (confirm('Are you sure you want to delete this session?')) {
+    if (confirm(t('session.deleteConfirm'))) {
       onDelete(session.id);
       onClose();
     }
@@ -549,9 +557,9 @@ export function SessionModal({
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
-            {isDraft ? (isEditing ? 'Edit Draft Session' : 'New Draft Session') : isEditing ? 'Edit Session' : 'New Session'}
+            {isDraft ? (isEditing ? t('session.editDraft') : t('session.newDraft')) : isEditing ? t('session.edit') : t('session.new')}
           </h2>
-          <button onClick={onClose} className="text-slate-400 dark:text-gray-500 hover:text-slate-600 dark:hover:text-gray-300 text-xl leading-none" aria-label="Close">×</button>
+          <button onClick={onClose} className="text-slate-400 dark:text-gray-500 hover:text-slate-600 dark:hover:text-gray-300 text-xl leading-none" aria-label={t('common.close')}>×</button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
@@ -560,13 +568,13 @@ export function SessionModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Student</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.student')}</label>
             {selectableStudents.length > 0 && (
               <input
                 type="text"
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
-                placeholder="Search students…"
+                placeholder={t('session.searchStudents')}
                 className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 mb-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             )}
@@ -586,7 +594,7 @@ export function SessionModal({
                       />
                       <span className="flex-1 text-slate-700 dark:text-gray-300">{s.name}</span>
                       <span className="text-xs text-slate-400 dark:text-gray-500">
-                        {s.defaultRate > 0 ? `${s.defaultRate}/hr` : 'no rate'}
+                        {s.defaultRate > 0 ? `${s.defaultRate}/hr` : t('session.noRate')}
                       </span>
                     </label>
                   ))}
@@ -605,7 +613,7 @@ export function SessionModal({
                   onChange={(e) => handleStudentChange(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="">{selectableStudents.length > 0 ? 'Select a student (1-on-1)' : 'No students'}</option>
+                  <option value="">{selectableStudents.length > 0 ? 'Select a student (1-on-1)' : t('session.noStudents')}</option>
                   {filteredStudents.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
@@ -619,7 +627,7 @@ export function SessionModal({
 
           {isDraft && guests.length > 0 && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Guest (draft only)</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('session.guestDraft')}</label>
               <select
                 value={guestName}
                 onChange={(e) => handleGuestChange(e.target.value)}
@@ -634,7 +642,7 @@ export function SessionModal({
           )}
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Group class</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.groupClass')}</label>
             <select
               value={classId}
               onChange={(e) => {
@@ -648,7 +656,7 @@ export function SessionModal({
               }}
               className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
-              <option value="">{groupClasses.length > 0 ? 'Select a group class' : 'No group classes'}</option>
+              <option value="">{groupClasses.length > 0 ? t('session.selectGroupClass') : t('session.noGroupClasses')}</option>
               {groupClasses.map((cls) => (
                 <option key={cls.id} value={cls.id}>{cls.name}</option>
               ))}
@@ -663,12 +671,12 @@ export function SessionModal({
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Date</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.date')}</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Time</label>
-              <TimePicker value={time} onChange={setTime} className="w-full" aria-label="Time" />
+              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.time')}</label>
+              <TimePicker value={time} onChange={setTime} className="w-full" aria-label={t('common.time')} />
             </div>
           </div>
 
@@ -676,7 +684,7 @@ export function SessionModal({
             <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 rounded-lg px-3 py-2 text-xs">
               <TriangleAlert className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>
-                This day is marked as {getEventTypeLabel(dayEvent)}: {dayEvent.title}
+                {t('session.dayEventWarning', { type: getEventTypeLabel(dayEvent), title: dayEvent.title })}
               </span>
             </div>
           )}
@@ -694,7 +702,7 @@ export function SessionModal({
               </label>
               {repeatWeekly && (
                 <div className="flex items-center gap-2 pl-6">
-                  <label className="text-sm text-slate-600 dark:text-gray-400">Weeks</label>
+                  <label className="text-sm text-slate-600 dark:text-gray-400">{t('session.weeks')}</label>
                   <input
                     type="number"
                     inputMode="numeric"
@@ -720,12 +728,12 @@ export function SessionModal({
           )}
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Duration</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.duration')}</label>
             <div className="flex flex-wrap gap-2 mb-2">
               {DURATION_OPTIONS.map((mins) => (
                 <button key={mins} type="button" onClick={() => { setDurationMode('preset'); setDuration(mins); }} className={`px-3 py-1.5 rounded-md text-sm font-medium border transition-colors ${durationMode === 'preset' && duration === mins ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-gray-900 text-slate-700 dark:text-gray-300 border-slate-300 dark:border-gray-600 hover:bg-slate-50 dark:hover:bg-gray-700'}`}>{mins}m</button>
               ))}
-              <button type="button" onClick={() => setDurationMode('custom')} className={`px-3 py-1.5 rounded-md text-sm font-medium border transition-colors ${durationMode === 'custom' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-gray-900 text-slate-700 dark:text-gray-300 border-slate-300 dark:border-gray-600 hover:bg-slate-50 dark:hover:bg-gray-700'}`}>Custom</button>
+              <button type="button" onClick={() => setDurationMode('custom')} className={`px-3 py-1.5 rounded-md text-sm font-medium border transition-colors ${durationMode === 'custom' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-gray-900 text-slate-700 dark:text-gray-300 border-slate-300 dark:border-gray-600 hover:bg-slate-50 dark:hover:bg-gray-700'}`}>{t('session.custom')}</button>
             </div>
             {durationMode === 'custom' && (
               <input type="number" min={15} step={5} value={customDuration} onChange={(e) => setCustomDuration(Math.max(15, parseInt(e.target.value) || 0))} className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -733,10 +741,10 @@ export function SessionModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Status</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.status')}</label>
             <select value={status} onChange={(e) => setStatus(e.target.value as Session['status'])} className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
               {isEditingCompleted && (
-                <option value="completed" disabled>Completed</option>
+                <option value="completed" disabled>{t('common.completed')}</option>
               )}
               {statusOptions.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -782,36 +790,36 @@ export function SessionModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Rate Mode</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('session.rateMode')}</label>
             <select value={rateMode} onChange={(e) => handleRateModeChange(e.target.value as Session['rateMode'])} className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-              <option value="auto">Auto (student default)</option>
-              <option value="override">Override</option>
-              <option value="flat">Flat</option>
+              <option value="auto">{t('session.rateAuto')}</option>
+              <option value="override">{t('session.rateOverride')}</option>
+              <option value="flat">{t('session.rateFlat')}</option>
             </select>
           </div>
 
           {rateMode !== 'auto' && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Rate Value</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('session.rateValue')}</label>
               <input type="number" step="0.01" min="0" value={rateValue} onChange={(e) => setRateValue(e.target.value)} placeholder="0.00" className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" required />
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Notes</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.notes')}</label>
             <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" />
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            <Button type="submit" variant="primary" className="flex-1">{isDraft ? 'Save Draft' : isEditing ? 'Save Changes' : 'Save Session'}</Button>
+            <Button type="submit" variant="primary" className="flex-1">{isDraft ? t('session.saveDraft') : isEditing ? t('common.saveChanges') : t('session.saveSession')}</Button>
             {isEditing && onLogProgress && (session?.classId || session?.studentId) && (
-              <Button type="button" variant="secondary" className="flex-1" onClick={() => setIsProgressLogOpen(true)}>Log Progress</Button>
+              <Button type="button" variant="secondary" className="flex-1" onClick={() => setIsProgressLogOpen(true)}>{t('session.logProgress')}</Button>
             )}
             {isEditing && !isDraft && onMoveRequest && session && (
               <Button type="button" variant="secondary" className="flex-1" onClick={() => onMoveRequest(session)}>Move…</Button>
             )}
-            {isEditing && <Button type="button" variant="danger" className="flex-1" onClick={handleDelete}>Delete</Button>}
-            <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>Cancel</Button>
+            {isEditing && <Button type="button" variant="danger" className="flex-1" onClick={handleDelete}>{t('common.delete')}</Button>}
+            <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>{t('common.cancel')}</Button>
           </div>
         </form>
       </div>

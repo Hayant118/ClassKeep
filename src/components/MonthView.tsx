@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 // MonthView.tsx
 import { useMemo, useState } from 'react';
 import type { Session, Student, Class, Enrollment, CalendarEvent } from '../types';
@@ -33,8 +34,6 @@ interface MonthViewProps {
   onPickDay?: (dateKey: string) => void;
   inlineDetail?: boolean;
 }
-
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function getSessionStudent(session: Session, enrollments: Enrollment[], students: Student[]): Student | undefined {
   if (session.studentId) {
@@ -75,6 +74,7 @@ function DetailContent({
   classes,
   enrollments,
 }: DetailContentProps) {
+  const { t } = useI18n();
   const dateKey = formatDateKeyInTz(selectedDay.toISOString(), timezone);
   return (
     <>
@@ -86,7 +86,7 @@ function DetailContent({
           type="button"
           onClick={onClose}
           className="text-slate-400 dark:text-gray-500 hover:text-slate-600 dark:hover:text-gray-300"
-          aria-label="Close details"
+          aria-label={t('common.closeDetails')}
         >
           <X className="w-5 h-5" />
         </button>
@@ -155,7 +155,7 @@ function DetailContent({
         </div>
 
         {sessions.length === 0 ? (
-          <p className="text-slate-500 dark:text-gray-400 text-sm">No sessions for this day.</p>
+          <p className="text-slate-500 dark:text-gray-400 text-sm">{t('view.noSessionsDay')}</p>
         ) : (
           sessions.map((session) => (
             <SessionCard
@@ -195,7 +195,12 @@ export function MonthView({
   onPickDay,
   inlineDetail,
 }: MonthViewProps) {
+  const { t } = useI18n();
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const weekdays = [
+    t('weekday.mon'), t('weekday.tue'), t('weekday.wed'), t('weekday.thu'),
+    t('weekday.fri'), t('weekday.sat'), t('weekday.sun'),
+  ];
 
   const normalizedMonthStart = useMemo(
     () => startOfMonthInTz(monthStart, timezone),
@@ -283,7 +288,7 @@ export function MonthView({
           type="button"
           onClick={() => handleMonthChange(-1)}
           className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-700 dark:text-gray-300 text-sm font-medium hover:bg-slate-50 dark:hover:bg-gray-700"
-          aria-label="Previous month"
+          aria-label={t('view.prevMonth')}
         >
           ← Prev
         </button>
@@ -294,7 +299,7 @@ export function MonthView({
           type="button"
           onClick={() => handleMonthChange(1)}
           className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-700 dark:text-gray-300 text-sm font-medium hover:bg-slate-50 dark:hover:bg-gray-700"
-          aria-label="Next month"
+          aria-label={t('view.nextMonth')}
         >
           Next →
         </button>
@@ -302,7 +307,7 @@ export function MonthView({
 
       <div className="border border-slate-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 overflow-hidden">
         <div className="grid grid-cols-7 border-b border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-900/50">
-          {WEEKDAYS.map((day) => (
+          {weekdays.map((day) => (
             <div key={day} className="py-1.5 sm:py-2 text-center text-[10px] sm:text-xs font-semibold text-slate-600 dark:text-gray-400">
               {day}
             </div>
@@ -354,17 +359,17 @@ export function MonthView({
                   {dayEntries.slice(0, 6).map((entry) => {
                     const session = entry.session;
                     const name = session.classId
-                      ? (classes.find((c) => c.id === session.classId)?.name ?? 'Class')
+                      ? (classes.find((c) => c.id === session.classId)?.name ?? t('common.class'))
                       : session.guestName
                         ? `Guest: ${session.guestName}`
-                        : (students.find((s) => s.id === session.studentId)?.name ?? 'Student');
+                        : (students.find((s) => s.id === session.studentId)?.name ?? t('common.student'));
                     return (
                       <SessionGridSymbol
                         key={session.id}
                         session={session}
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4"
                         title={`${name} · ${session.plannedTime.slice(0, 5)}${
-                          session.classId ? ' · group class' : ' · 1-on-1'
+                          session.classId ? t('view.groupClassSuffix') : t('view.oneOnOneSuffix')
                         }`}
                       />
                     );

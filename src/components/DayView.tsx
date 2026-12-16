@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useMemo } from 'react';
 import { Check, ArrowRightLeft, X, Star } from 'lucide-react';
 import type { Session, Student, Class, Enrollment, CalendarPreferences, CalendarEvent } from '../types';
@@ -66,6 +67,7 @@ export function DayView({
   onSlotClick,
   onSessionClick,
 }: DayViewProps) {
+  const { t } = useI18n();
   const startTimeStr = preferences.calendarStartTime.slice(0, 5);
   const dateKey = formatDateKeyInTz(day.toISOString(), timezone);
   const dayEvents = useMemo(() => buildEventsByDay(events).get(dateKey) ?? [], [events, dateKey]);
@@ -105,8 +107,8 @@ export function DayView({
     const displayName = session.guestName
       ? `Guest: ${session.guestName}`
       : session.classId
-        ? (cls?.name ?? 'Unknown')
-        : (student?.name ?? 'Unknown');
+        ? (cls?.name ?? t('common.unknown'))
+        : (student?.name ?? t('common.unknown'));
 
     return (
       <button
@@ -124,7 +126,7 @@ export function DayView({
             <span className="truncate">{displayName}</span>
             <SessionKindBadge session={session} />
             <StatusIcon status={session.status} />
-            {isOverride && <span title="Rate override">⚡</span>}
+            {isOverride && <span title={t('common.rateOverride')}>⚡</span>}
           </div>
           <div className="text-xs text-slate-600 dark:text-gray-400">
             {startTime} - {endTime} ({session.durationMinutes}m)
@@ -185,7 +187,7 @@ export function DayView({
         )}
         {daySessions.length === 0 ? (
           <div className="text-center py-10">
-            <p className="text-slate-500 dark:text-gray-400 text-sm">No sessions today</p>
+            <p className="text-slate-500 dark:text-gray-400 text-sm">{t('view.noSessionsToday')}</p>
             <button
               type="button"
               onClick={() => onSlotClick(dateKey, startTimeStr)}

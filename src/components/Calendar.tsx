@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { Check, Settings, CalendarPlus, Search, UserRound, Users, X } from 'lucide-react';
@@ -38,6 +39,7 @@ interface CalendarProps {
 }
 
 export function Calendar({ students, classes, enrollments = [], updateStudent }: CalendarProps) {
+  const { t } = useI18n();
   const displayTimezone = getDisplayTimezone();
   const { preferences, loading: prefsLoading, setPreferences } = usePreferences();
   const { sessions, loading, error, fetchSessions, addSession, updateSession, deleteSession } = useSessions();
@@ -252,8 +254,8 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
     session.guestName
       ? `Guest: ${session.guestName}`
       : session.classId
-        ? (classes.find((c) => c.id === session.classId)?.name ?? 'Class')
-        : (students.find((s) => s.id === session.studentId)?.name ?? 'Student');
+        ? (classes.find((c) => c.id === session.classId)?.name ?? t('common.class'))
+        : (students.find((s) => s.id === session.studentId)?.name ?? t('common.student'));
 
   const cancelMovePick = () => {
     setMoveTarget(null);
@@ -285,10 +287,10 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
         originalPlannedDate: moveTarget.originalPlannedDate ?? moveTarget.plannedDate,
         originalPlannedTime: moveTarget.originalPlannedTime ?? moveTarget.plannedTime,
       });
-      toast.success('Session moved');
+      toast.success(t('calendar.sessionMoved'));
       cancelMovePick();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to move session');
+      toast.error(err instanceof Error ? err.message : t('calendar.failedMoveSession'));
     }
   };
 
@@ -307,28 +309,28 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
       for (const item of items) {
         await addSession(item);
       }
-      toast.success(items.length > 1 ? `${items.length} sessions saved` : 'Session saved');
+      toast.success(items.length > 1 ? `${items.length} sessions saved` : t('calendar.sessionSaved'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save session');
+      toast.error(err instanceof Error ? err.message : t('calendar.failedSaveSession'));
     }
   };
 
   const handleUpdateSession = async (id: string, updates: Partial<Session>) => {
     try {
       await updateSession(id, updates);
-      toast.success('Session updated');
+      toast.success(t('calendar.sessionUpdated'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update session');
+      toast.error(err instanceof Error ? err.message : t('calendar.failedUpdateSession'));
     }
   };
 
   const handleDeleteSession = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this session?')) return;
+    if (!confirm(t('calendar.deleteSessionConfirm'))) return;
     try {
       await deleteSession(id);
-      toast.success('Session deleted');
+      toast.success(t('calendar.sessionDeleted'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete session');
+      toast.error(err instanceof Error ? err.message : t('calendar.failedDeleteSession'));
     }
   };
 
@@ -350,27 +352,27 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
   const handleSaveEvent = async (event: Omit<CalendarEvent, 'id' | 'userId' | 'createdAt'>) => {
     try {
       await addEvent(event);
-      toast.success('Event saved');
+      toast.success(t('calendar.eventSaved'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save event');
+      toast.error(err instanceof Error ? err.message : t('calendar.failedSaveEvent'));
     }
   };
 
   const handleUpdateEvent = async (id: string, updates: Partial<CalendarEvent>) => {
     try {
       await updateEvent(id, updates);
-      toast.success('Event updated');
+      toast.success(t('calendar.eventUpdated'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update event');
+      toast.error(err instanceof Error ? err.message : t('calendar.failedUpdateEvent'));
     }
   };
 
   const handleDeleteEvent = async (id: string) => {
     try {
       await deleteEvent(id);
-      toast.success('Event deleted');
+      toast.success(t('calendar.eventDeleted'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete event');
+      toast.error(err instanceof Error ? err.message : t('calendar.failedDeleteEvent'));
     }
   };
 
@@ -402,7 +404,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-center gap-2 flex-wrap">
           <Button variant="secondary" onClick={movePrevious}>← Prev</Button>
-          <Button variant="secondary" onClick={goToToday}>Today</Button>
+          <Button variant="secondary" onClick={goToToday}>{t('common.today')}</Button>
           <Button variant="secondary" onClick={moveNext}>Next →</Button>
         </div>
         <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 order-first lg:order-none">{title}</h2>
@@ -430,9 +432,9 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
               type="button"
               onClick={() => setIsDefaultViewMenuOpen((open) => !open)}
               className={`p-2 rounded-lg border text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-gray-100 hover:bg-slate-50 dark:hover:bg-gray-800 transition-colors ${isDefaultViewMenuOpen ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300' : 'border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800'}`}
-              aria-label="Default calendar view"
+              aria-label={t('calendar.defaultView')}
               aria-expanded={isDefaultViewMenuOpen}
-              title="Set default calendar view"
+              title={t('calendar.setDefaultView')}
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -468,11 +470,11 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
       {/* Guided move: slim pick-a-day banner */}
       {moveTarget && (
         <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium shadow-sm">
-          <span className="truncate">Moving {getMoveTargetName(moveTarget)}'s session — tap a new day</span>
+          <span className="truncate">{t('calendar.movingSession', { name: getMoveTargetName(moveTarget) })}</span>
           <button
             type="button"
             onClick={cancelMovePick}
-            aria-label="Cancel move"
+            aria-label={t('calendar.cancelMove')}
             className="shrink-0 p-0.5 rounded hover:bg-indigo-500 transition-colors"
           >
             <X className="w-4 h-4" />
@@ -491,7 +493,7 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
                 className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize transition-colors ${filterTab === tab ? 'bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-300 shadow-sm' : 'text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-gray-100'}`}
                 aria-pressed={filterTab === tab}
               >
-                {tab === 'all' ? 'All' : tab}
+                {tab === 'all' ? t('common.all') : tab}
               </button>
             ))}
           </div>
@@ -504,11 +506,11 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
                 onChange={(e) => setChipQuery(e.target.value)}
                 placeholder="Search..."
                 className="pl-7 pr-2 py-1 w-36 rounded-lg border border-slate-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                aria-label="Filter chips by name"
+                aria-label={t('calendar.filterChips')}
               />
             </div>
-            <button type="button" onClick={selectAll} className="text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:hover:text-indigo-300 px-2 py-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-950/50">Select all</button>
-            <button type="button" onClick={clearAll} className="text-xs font-medium text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-gray-100 px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-gray-700">Hide all</button>
+            <button type="button" onClick={selectAll} className="text-xs font-medium text-indigo-600 hover:text-indigo-700 dark:hover:text-indigo-300 px-2 py-1 rounded hover:bg-indigo-50 dark:hover:bg-indigo-950/50">{t('common.selectAll')}</button>
+            <button type="button" onClick={clearAll} className="text-xs font-medium text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-gray-100 px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-gray-700">{t('common.hideAll')}</button>
           </div>
         </div>
         <div className="flex gap-1.5 overflow-x-auto scrollbar-hide pb-1">
@@ -533,22 +535,22 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
             </button>
           ))}
           {filterTab === 'students' && visibleFilterStudents.length === 0 && (
-            <span className="text-xs text-slate-400 dark:text-gray-500 py-1">No students match</span>
+            <span className="text-xs text-slate-400 dark:text-gray-500 py-1">{t('calendar.noStudentsMatch')}</span>
           )}
           {filterTab === 'classes' && visibleGroupClasses.length === 0 && (
-            <span className="text-xs text-slate-400 dark:text-gray-500 py-1">No classes match</span>
+            <span className="text-xs text-slate-400 dark:text-gray-500 py-1">{t('calendar.noClassesMatch')}</span>
           )}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-gray-400">
           <span className="inline-flex items-center gap-1">
-            <UserRound className="h-3 w-3" /> 1-on-1
+            <UserRound className="h-3 w-3" /> {t('calendar.oneOnOne')}
           </span>
           <span className="inline-flex items-center gap-1">
-            <Users className="h-3 w-3" /> Group class
+            <Users className="h-3 w-3" /> {t('common.groupClass')}
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-full border border-dashed border-cyan-500" />
-            Month grid: group session
+            {t('calendar.groupSessionLegend')}
           </span>
           {showCnHolidays && (
             <>
@@ -637,45 +639,45 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-800 dark:text-gray-100">Move session</h3>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-gray-100">{t('calendar.moveSession')}</h3>
               <button
                 type="button"
                 onClick={() => setMoveDay(null)}
-                aria-label="Close"
+                aria-label={t('common.close')}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 text-xl leading-none"
               >
                 ×
               </button>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Student</label>
+              <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">{t('common.student')}</label>
               <div className="rounded-lg border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-900/50 px-3 py-2 text-sm text-slate-800 dark:text-gray-100">
                 {getMoveTargetName(moveTarget)}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">New date</label>
+                <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">{t('calendar.newDate')}</label>
                 <div className="rounded-lg border border-slate-200 dark:border-gray-700 bg-slate-50 dark:bg-gray-900/50 px-3 py-2 text-sm text-slate-800 dark:text-gray-100">
                   {moveDay}
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">Time</label>
-                <TimePicker value={moveTime} onChange={setMoveTime} aria-label="New time" />
+                <label className="block text-xs font-medium text-slate-500 dark:text-gray-400 mb-1">{t('common.time')}</label>
+                <TimePicker value={moveTime} onChange={setMoveTime} aria-label={t('calendar.newTime')} />
               </div>
             </div>
             {moveConflict && (
               <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
-                This slot overlaps another session — you can still confirm.
+                {t('calendar.moveConflict')}
               </p>
             )}
             <div className="flex gap-2 pt-1">
               <Button type="button" variant="secondary" className="flex-1" onClick={() => setMoveDay(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="button" variant="primary" className="flex-1" onClick={handleConfirmMove}>
-                Confirm move
+                {t('calendar.confirmMove')}
               </Button>
             </div>
           </div>

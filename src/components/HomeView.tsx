@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 // src/components/HomeView.tsx
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -50,10 +51,10 @@ function todayStr(): string {
   return formatLocalDateKey(getNowInDisplayTz());
 }
 
-function formatToday(dateStr: string): string {
+function formatToday(dateStr: string, formatDate: ReturnType<typeof useI18n>['formatDate']): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   const date = new Date(y, m - 1, d);
-  return date.toLocaleDateString('en-US', {
+  return formatDate(date, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -122,15 +123,20 @@ function getSessionEndWallClock(session: Session): Date {
   return new Date(y, m - 1, d, hh, mm + session.durationMinutes);
 }
 
-function getSessionDisplayName(classes: Class[], students: Student[], session: Session): string {
-  if (!session) return 'Untitled';
+function getSessionDisplayName(
+  classes: Class[],
+  students: Student[],
+  session: Session,
+  t: ReturnType<typeof useI18n>['t']
+): string {
+  if (!session) return t('common.untitled');
   if (session.classId) {
-    return classes?.find((c) => c.id === session.classId)?.name ?? 'Class';
+    return classes?.find((c) => c.id === session.classId)?.name ?? t('common.class');
   }
   if (session.studentId) {
-    return students?.find((s) => s.id === session.studentId)?.name ?? 'Student';
+    return students?.find((s) => s.id === session.studentId)?.name ?? t('common.student');
   }
-  return 'Untitled';
+  return t('common.untitled');
 }
 
 /**
@@ -148,19 +154,24 @@ function getReminderBannerText(reminder: Reminder, students: Student[], currency
   return reminder.title;
 }
 
-function getStudentNames(session: Session, enrollments: Enrollment[], students: Student[]): string {
-  if (!session) return 'No students';
+function getStudentNames(
+  session: Session,
+  enrollments: Enrollment[],
+  students: Student[],
+  t: ReturnType<typeof useI18n>['t']
+): string {
+  if (!session) return t('home.noStudents');
   if (session.studentId) {
-    return students?.find((s) => s.id === session.studentId)?.name ?? 'No student';
+    return students?.find((s) => s.id === session.studentId)?.name ?? t('session.noStudents');
   }
   if (session.classId) {
     return (enrollments ?? [])
       .filter((e) => e.classId === session.classId && e.status === 'active' && !e.leftAt)
       .map((e) => students?.find((s) => s.id === e.studentId)?.name)
       .filter(Boolean)
-      .join(', ') || 'No students';
+      .join(', ') || t('home.noStudents');
   }
-  return 'No students';
+  return t('home.noStudents');
 }
 
 interface ProgressPreview {
@@ -259,6 +270,7 @@ export function HomeView({
   deleteSession,
   fetchSessions,
 }: HomeViewProps) {
+  const { t, formatDate } = useI18n();
   const navigate = useNavigate();
   const { preferences } = usePreferences();
   const currency = preferences.currency || '¥';
@@ -324,24 +336,24 @@ export function HomeView({
     for (const student of students) {
       if (student.isGroupOnly && !direct1On1StudentIds.has(student.id)) continue;
       const family = student.familyGroup?.trim();
-      const key = family || 'Ungrouped';
+      const key = family || t('common.ungrouped');
       const list = byFamily.get(key) ?? [];
       list.push(student);
       byFamily.set(key, list);
     }
 
     const familyKeys = Array.from(byFamily.keys()).sort((a, b) => {
-      if (a === 'Ungrouped') return 1;
-      if (b === 'Ungrouped') return -1;
+      if (a === t('common.ungrouped')) return 1;
+      if (b === t('common.ungrouped')) return -1;
       return a.localeCompare(b);
     });
 
     const sections: PickerSection[] = familyKeys.map((key, index) => ({
       key: `family:${key}`,
-      title: key === 'Ungrouped' ? 'Ungrouped students' : key,
+      title: key === t('common.ungrouped') ? t('home.ungroupedStudents') : key,
       description:
-        key === 'Ungrouped'
-          ? 'Students without a family group.'
+        key === t('common.ungrouped')
+          ? t('home.ungroupedHint')
           : undefined,
       defaultOpen: index === 0,
       options: (byFamily.get(key) ?? [])
@@ -350,10 +362,10 @@ export function HomeView({
           id: `student:${student.id}`,
           name: student.name,
           color: student.color,
-          secondary: [student.familyGroup?.trim() ? `Family: ${student.familyGroup.trim()}` : '', student.defaultRate > 0 ? `${student.defaultRate}/hr` : '']
+          secondary: [student.familyGroup?.trim() ? t('home.familyLabel', { name: student.familyGroup.trim() }) : '', student.defaultRate > 0 ? `${student.defaultRate}/hr` : '']
             .filter(Boolean)
             .join(' · '),
-          tag: student.isGroupOnly ? '1-on-1 history' : undefined,
+          tag: student.isGroupOnly ? t('home.oneOnOneHistory') : undefined,
         })),
     }));
 
@@ -363,20 +375,20 @@ export function HomeView({
     if (groupClasses.length > 0) {
       sections.push({
         key: 'group-classes',
-        title: 'Group classes',
-        description: 'Highlights every session for the class and its enrolled students.',
+        title: t('home.groupClasses'),
+        description: t('home.groupClassesHint'),
         defaultOpen: false,
         options: groupClasses.map<PickerOption>((classItem) => ({
           id: `class:${classItem.id}`,
           name: classItem.name,
           color: classItem.color,
-          secondary: `${(classToStudents.get(classItem.id) ?? []).length} active students`,
+          secondary: t('home.activeStudents', { count: (classToStudents.get(classItem.id) ?? []).length }),
         })),
       });
     }
 
     return sections;
-  }, [students, classes, direct1On1StudentIds, classToStudents]);
+  }, [students, classes, direct1On1StudentIds, classToStudents, t]);
 
   const focusedStudentId = focusTarget.startsWith('student:') ? focusTarget.slice(8) : null;
   const focusedClassId = focusTarget.startsWith('class:') ? focusTarget.slice(6) : null;
@@ -401,10 +413,10 @@ export function HomeView({
   const focusLabel = useMemo(() => {
     if (!focusTarget) return '';
     if (focusedClassId) {
-      return classes.find((classItem) => classItem.id === focusedClassId)?.name ?? 'Group class';
+      return classes.find((classItem) => classItem.id === focusedClassId)?.name ?? t('common.groupClass');
     }
-    return students.find((student) => student.id === focusedStudentId)?.name ?? 'Student';
-  }, [focusTarget, focusedClassId, focusedStudentId, classes, students]);
+    return students.find((student) => student.id === focusedStudentId)?.name ?? t('common.student');
+  }, [focusTarget, focusedClassId, focusedStudentId, classes, students, t]);
 
   const weekDays = useMemo(() => getWeekDays(currentWeekStart), [currentWeekStart]);
 
@@ -528,15 +540,13 @@ export function HomeView({
   }, [sessions, selectedDayKey]);
 
   const sessionsHeading = useMemo(() => {
-    if (selectedDayKey === today) return 'Upcoming Today';
+    if (selectedDayKey === today) return t('home.upcomingToday');
     const [y, m, d] = selectedDayKey.split('-').map(Number);
     const date = new Date(y, m - 1, d);
-    return `Sessions — ${date.toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-    })}`;
-  }, [selectedDayKey, today]);
+    return t('home.sessionsOn', {
+      date: formatDate(date, { weekday: 'short', day: 'numeric', month: 'short' }),
+    });
+  }, [selectedDayKey, today, t, formatDate]);
 
   // Ignore pre_class reminders whose session started >30 min ago, even if the
   // background scan has not dismissed them yet.
@@ -627,14 +637,14 @@ export function HomeView({
       if (!chosen.currentPosition && !chosen.nextUp) continue;
       const curriculum = curricula.find((c) => c.id === chosen.curriculumId);
       map.set(cls.id, {
-        title: curriculum?.title ?? 'Curriculum',
+        title: curriculum?.title ?? t('home.curriculum'),
         color: curriculum?.color,
         currentPosition: chosen.currentPosition,
         nextUp: chosen.nextUp,
       });
     }
     return map;
-  }, [classCurricula, curricula, classes, lessonLogs]);
+  }, [classCurricula, curricula, classes, lessonLogs, t]);
 
   const studentProgressPreview = useMemo(() => {
     const map = new Map<string, ProgressPreview>();
@@ -670,14 +680,14 @@ export function HomeView({
       if (!chosen.currentPosition && !chosen.nextUp) continue;
       const curriculum = curricula.find((c) => c.id === chosen.curriculumId);
       map.set(student.id, {
-        title: curriculum?.title ?? 'Curriculum',
+        title: curriculum?.title ?? t('home.curriculum'),
         color: curriculum?.color,
         currentPosition: chosen.currentPosition,
         nextUp: chosen.nextUp,
       });
     }
     return map;
-  }, [studentCurricula, curricula, students, lessonLogs]);
+  }, [studentCurricula, curricula, students, lessonLogs, t]);
 
   const dismissFromBanner = (sessionId: string) => {
     // Belt and braces: even if a stale refetch momentarily brings back the
@@ -729,7 +739,7 @@ export function HomeView({
         }
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update session');
+      toast.error(err instanceof Error ? err.message : t('home.failedUpdateSession'));
     } finally {
       setStatusUpdating((previous) => {
         const next = new Set(previous);
@@ -746,7 +756,7 @@ export function HomeView({
 
   const handleProgressSave = async (payloads: ProgressLogPayload[]) => {
     const first = payloads[0];
-    const errorMessage = (err: unknown) => (err instanceof Error ? err.message : 'Unknown error');
+    const errorMessage = (err: unknown) => (err instanceof Error ? err.message : t('common.unknownError'));
     const absentIds = new Set(
       payloads.flatMap((p) => p.absentStudents?.map((student) => student.studentId) ?? [])
     );
@@ -906,7 +916,7 @@ export function HomeView({
       throw new Error(logFailures[0]);
     }
 
-    toast.success('Progress logged');
+    toast.success(t('home.progressLogged'));
   };
 
   const openEditModal = (session: Session) => {
@@ -923,9 +933,9 @@ export function HomeView({
     try {
       await updateSession(id, updates);
       await fetchSessions();
-      toast.success('Session updated');
+      toast.success(t('home.sessionUpdated'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update session');
+      toast.error(err instanceof Error ? err.message : t('home.failedUpdateSession'));
     }
   };
 
@@ -934,9 +944,9 @@ export function HomeView({
       await deleteSession(id);
       await fetchSessions();
       dismissFromBanner(id);
-      toast.success('Session deleted');
+      toast.success(t('home.sessionDeleted'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete session');
+      toast.error(err instanceof Error ? err.message : t('home.failedDeleteSession'));
     }
   };
 
@@ -944,10 +954,10 @@ export function HomeView({
     const start = weekDays[0];
     const end = weekDays[6];
     if (!start || !end) return '';
-    const startStr = start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const endStr = end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const startStr = formatDate(start, { month: 'short', day: 'numeric' });
+    const endStr = formatDate(end, { month: 'short', day: 'numeric', year: 'numeric' });
     return `${startStr} - ${endStr}`;
-  }, [weekDays]);
+  }, [weekDays, formatDate]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -959,8 +969,8 @@ export function HomeView({
               <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
               <h2 className="text-sm font-semibold text-amber-800 dark:text-amber-200">
                 {visiblePostClassSessions.length === 1
-                  ? 'You have 1 unmarked past class'
-                  : `You have ${visiblePostClassSessions.length} unmarked past classes`}
+                  ? t('home.unmarkedPastClassOne')
+                  : t('home.unmarkedPastClassMany', { count: visiblePostClassSessions.length })}
               </h2>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -970,7 +980,7 @@ export function HomeView({
                 className="inline-flex items-center gap-1"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                Refresh
+                {t('common.refresh')}
               </Button>
               <Button variant="ghost" onClick={dismissPostClassBanner}>
                 Dismiss
@@ -988,7 +998,7 @@ export function HomeView({
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                    {getSessionDisplayName(classes, students, session)}
+                    {getSessionDisplayName(classes, students, session, t)}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-gray-500">
                     {session.plannedDate} · {session.plannedTime.slice(0, 5)}
@@ -1053,7 +1063,7 @@ export function HomeView({
                   dismissReminder(reminder.id);
                 }}
                 className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-full transition-colors shrink-0"
-                aria-label="Dismiss"
+                aria-label={t('common.dismiss')}
               >
                 <X className="w-3.5 h-3.5 text-slate-400" />
               </button>
@@ -1076,11 +1086,11 @@ export function HomeView({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">ClassKeep</h1>
-            <p className="text-sm text-slate-600 dark:text-gray-400 mt-1">{formatToday(today)}</p>
+            <p className="text-sm text-slate-600 dark:text-gray-400 mt-1">{formatToday(today, formatDate)}</p>
           </div>
 
           {isLoading ? (
-            <div className="text-sm text-slate-500 dark:text-gray-500">Loading dashboard...</div>
+            <div className="text-sm text-slate-500 dark:text-gray-500">{t('home.loadingDashboard')}</div>
           ) : (
             <div className="flex gap-3">
               <div className="bg-indigo-50 dark:bg-indigo-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]">
@@ -1090,12 +1100,12 @@ export function HomeView({
               {preferences.showEarnedToday && (
                 <div
                   className="bg-emerald-50 dark:bg-emerald-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]"
-                  title="Income from sessions completed today"
+                  title={t('home.earnedTodayHint')}
                 >
                   <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
                     {formatMoney(earnedToday, currency)}
                   </div>
-                  <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">Earned today</div>
+                  <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">{t('home.earnedToday')}</div>
                 </div>
               )}
               <div className="bg-amber-50 dark:bg-amber-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]">
@@ -1119,7 +1129,7 @@ export function HomeView({
             <p className="mt-0.5 text-xs text-slate-500 dark:text-gray-400">
               {focusTarget
                 ? `${focusLabel} · ${focusedWeekCount} ${focusedWeekCount === 1 ? 'session' : 'sessions'} this week`
-                : 'Highlight their sessions in the week view and daily list.'}
+                : t('home.highlightHint')}
             </p>
           </div>
           <div className="relative shrink-0">
@@ -1152,9 +1162,9 @@ export function HomeView({
                       setFocusTarget((current) => (current === id ? '' : id));
                       setFocusPickerOpen(false);
                     }}
-                    placeholder="Search students or classes…"
-                    emptyMessage="No students or classes match your search."
-                    footer="Group-only students are listed with their group class."
+                    placeholder="t('home.searchPlaceholder')"
+                    emptyMessage="t('home.noSearchResults')"
+                    footer={t('home.groupOnlyHint')}
                   />
                   <div className="mt-2 flex justify-end">
                     <Button
@@ -1180,13 +1190,13 @@ export function HomeView({
           <div className="flex items-center gap-2 flex-nowrap">
             <Button variant="secondary" onClick={movePrevious} className="inline-flex items-center gap-1 shrink-0">
               <ChevronLeft className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">Prev</span>
+              <span className="hidden sm:inline">{t('home.prev')}</span>
             </Button>
             <Button variant="secondary" onClick={goToToday} className="shrink-0">
               Today
             </Button>
             <Button variant="secondary" onClick={moveNext} className="inline-flex items-center gap-1 shrink-0">
-              <span className="hidden sm:inline">Next</span>
+              <span className="hidden sm:inline">{t('home.next')}</span>
               <ChevronRight className="w-4 h-4 shrink-0" />
             </Button>
           </div>
@@ -1213,7 +1223,7 @@ export function HomeView({
                 }`}
               >
                 <span className="text-[10px] sm:text-xs font-medium text-slate-500 dark:text-gray-400 uppercase">
-                  {day.toLocaleDateString('en-US', { weekday: 'narrow' })}
+                  {formatDate(day, { weekday: 'narrow' })}
                 </span>
                 <span
                   className={`text-sm sm:text-base font-semibold mt-0.5 mb-1 w-7 h-7 flex items-center justify-center rounded-full ${
@@ -1234,7 +1244,7 @@ export function HomeView({
                         className={`inline-flex w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 rounded-sm [&_svg]:w-full [&_svg]:h-full ${
                           isFocused ? 'ring-2 ring-[var(--accent)] ring-offset-1' : ''
                         } ${isDimmed ? 'opacity-30' : ''}`}
-                        title={getSessionDisplayName(classes, students, entry.session)}
+                        title={getSessionDisplayName(classes, students, entry.session, t)}
                       >
                         <SessionSymbol session={entry.session} />
                       </span>
@@ -1261,7 +1271,7 @@ export function HomeView({
 
         {selectedDaySessions.length === 0 ? (
           <div className="text-center py-8 text-slate-500 dark:text-gray-400">
-            <p>No classes scheduled for this day.</p>
+            <p>{t('home.noClassesDay')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1293,10 +1303,10 @@ export function HomeView({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                    {getSessionDisplayName(classes, students, session)}
+                    {getSessionDisplayName(classes, students, session, t)}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-gray-400 truncate">
-                    {getStudentNames(session, enrollments, students)}
+                    {getStudentNames(session, enrollments, students, t)}
                   </p>
                   {session.studentId &&
                     (() => {

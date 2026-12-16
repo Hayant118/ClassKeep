@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useMemo } from 'react';
 import { Check, ArrowRightLeft, X, Star } from 'lucide-react';
 import type { Session, Student, Class, Enrollment, CalendarPreferences, CalendarEvent } from '../types';
@@ -66,6 +67,7 @@ export function WeekView({
   onSlotClick,
   onSessionClick,
 }: WeekViewProps) {
+  const { t } = useI18n();
   const startTimeStr = preferences.calendarStartTime.slice(0, 5);
   const endTimeStr = preferences.calendarEndTime.slice(0, 5);
   const slotMinutes = preferences.calendarSlotMinutes;
@@ -120,8 +122,8 @@ export function WeekView({
     const displayName = session.guestName
       ? `Guest: ${session.guestName}`
       : session.classId
-        ? (cls?.name ?? 'Unknown')
-        : (student?.name ?? 'Unknown');
+        ? (cls?.name ?? t('common.unknown'))
+        : (student?.name ?? t('common.unknown'));
     const color = getSessionColor(session, students, preferences.colorConflict);
     const isOverride = session.rateMode === 'override';
     const isAutoCompleted = isSessionAutoCompleted(session.id);
@@ -241,8 +243,8 @@ export function WeekView({
     const displayName = session.guestName
       ? `Guest: ${session.guestName}`
       : session.classId
-        ? (cls?.name ?? 'Unknown')
-        : (student?.name ?? 'Unknown');
+        ? (cls?.name ?? t('common.unknown'))
+        : (student?.name ?? t('common.unknown'));
     const color = getSessionColor(session, students, preferences.colorConflict);
     const isOverride = session.rateMode === 'override';
     const isAutoCompleted = isSessionAutoCompleted(session.id);
@@ -264,7 +266,7 @@ export function WeekView({
           <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-gray-100">
             <span className="truncate">{displayName}</span>
             <SessionKindBadge session={session} />
-            {isOverride && <span title="Rate override">⚡</span>}
+            {isOverride && <span title={t('common.rateOverride')}>⚡</span>}
           </div>
           <div className="text-xs text-slate-600 dark:text-gray-400">
             {startTime.slice(0, 5)} - {endTime.slice(0, 5)} ({session.durationMinutes}m)
@@ -364,7 +366,7 @@ export function WeekView({
                 </div>
               )}
               {daySessions.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-gray-400 py-1">No sessions</p>
+                <p className="text-xs text-slate-500 dark:text-gray-400 py-1">{t('common.noSessions')}</p>
               ) : (
                 <div className="space-y-2">
                   {daySessions.sort((a, b) => a.plannedTime.localeCompare(b.plannedTime)).map(renderMobileSession)}

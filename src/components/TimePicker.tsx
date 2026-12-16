@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 // src/components/TimePicker.tsx
 import { useEffect, useRef, useState } from 'react';
 
@@ -132,6 +133,7 @@ export function TimePicker({
   className,
   'aria-label': ariaLabel,
 }: TimePickerProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(value);
   const [invalid, setInvalid] = useState(false);
@@ -170,7 +172,7 @@ export function TimePicker({
           type="text"
           inputMode="numeric"
           autoComplete="off"
-          aria-label={ariaLabel ?? 'Time'}
+          aria-label={ariaLabel ?? t('common.time')}
           placeholder="HH:mm"
           value={text}
           disabled={disabled}
@@ -189,7 +191,7 @@ export function TimePicker({
           type="button"
           disabled={disabled}
           onClick={() => setOpen((o) => !o)}
-          aria-label="Open time wheel"
+          aria-label={t('time.openWheel')}
           className="px-3 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-700 dark:text-gray-300 text-sm"
         >
           🕒
@@ -228,7 +230,7 @@ export function TimePicker({
             onClick={() => setOpen(false)}
             className="mt-3 w-full px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
           >
-            OK
+            {t('time.ok')}
           </button>
         </div>
       )}
