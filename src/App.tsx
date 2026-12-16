@@ -19,6 +19,7 @@ import {
   isPreClassReminderStale,
 } from './utils/reminders';
 import { getNowInDisplayTz } from './utils/timezone';
+import { I18nProvider, useI18n, type TranslationKey } from './i18n';
 import { Auth } from './components/Auth';
 import { Calendar } from './components/Calendar';
 import { SettingsView } from './components/SettingsView';
@@ -34,15 +35,15 @@ import { RemindersView } from './components/RemindersView';
 
 type TabKey = 'home' | 'students' | 'calendar' | 'proposals' | 'review' | 'billing' | 'courseware' | 'settings';
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'home', label: 'Home' },
-  { key: 'students', label: 'Students' },
-  { key: 'calendar', label: 'Calendar' },
-  { key: 'proposals', label: 'Proposals' },
-  { key: 'review', label: 'Review' },
-  { key: 'billing', label: 'Billing' },
-  { key: 'courseware', label: 'Courseware' },
-  { key: 'settings', label: 'Settings' },
+const TABS: TabKey[] = [
+  'home',
+  'students',
+  'calendar',
+  'proposals',
+  'review',
+  'billing',
+  'courseware',
+  'settings',
 ];
 
 interface HeaderProps {
@@ -52,6 +53,7 @@ interface HeaderProps {
 function Header({ unreadCount }: HeaderProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const activeTab: TabKey = (() => {
@@ -92,7 +94,7 @@ function Header({ unreadCount }: HeaderProps) {
           </h1>
           <div className="flex items-center gap-2 shrink-0">
             <nav className="hidden sm:flex items-center gap-2 bg-slate-100 dark:bg-gray-800 p-1 rounded-lg">
-              {TABS.map(({ key, label }) => (
+              {TABS.map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -103,7 +105,7 @@ function Header({ unreadCount }: HeaderProps) {
                       : 'text-slate-600 dark:text-gray-300 hover:text-slate-900 dark:hover:text-gray-100'
                   }`}
                 >
-                  {label}
+                  {t(`nav.${key}` as TranslationKey)}
                 </button>
               ))}
             </nav>
@@ -112,7 +114,7 @@ function Header({ unreadCount }: HeaderProps) {
               type="button"
               onClick={() => navigate('/reminders')}
               className="relative p-2 rounded-lg text-slate-600 dark:text-gray-300 hover:text-[var(--accent)] hover:bg-slate-100 dark:hover:bg-gray-800 transition-colors"
-              aria-label="Reminders"
+              aria-label={t('nav.reminders')}
             >
               <Bell className="w-5 h-5" />
               {unreadCount > 0 && (
@@ -127,14 +129,14 @@ function Header({ unreadCount }: HeaderProps) {
               onClick={handleLogout}
               className="hidden sm:inline-flex px-4 py-1.5 rounded-md text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
             >
-              Logout
+              {t('nav.logout')}
             </button>
 
             <button
               type="button"
               onClick={() => setIsMenuOpen(true)}
               className="sm:hidden p-2 rounded-lg text-slate-600 dark:text-gray-300 hover:text-[var(--accent)] hover:bg-slate-100 dark:hover:bg-gray-800 transition-colors"
-              aria-label="Open menu"
+              aria-label={t('nav.openMenu')}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -151,18 +153,18 @@ function Header({ unreadCount }: HeaderProps) {
           />
           <div className="fixed right-0 top-0 h-full w-64 bg-white dark:bg-gray-900 shadow-xl z-50 sm:hidden flex flex-col">
             <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-gray-700">
-              <span className="text-lg font-semibold text-slate-800 dark:text-gray-100">Menu</span>
+              <span className="text-lg font-semibold text-slate-800 dark:text-gray-100">{t('nav.menu')}</span>
               <button
                 type="button"
                 onClick={closeMenu}
                 className="p-2 rounded-lg text-slate-600 dark:text-gray-300 hover:text-[var(--accent)] hover:bg-slate-100 dark:hover:bg-gray-800 transition-colors"
-                aria-label="Close menu"
+                aria-label={t('nav.closeMenu')}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <nav className="flex flex-col p-4 gap-1 overflow-y-auto">
-              {TABS.map(({ key, label }) => (
+              {TABS.map((key) => (
                 <button
                   key={key}
                   type="button"
@@ -173,7 +175,7 @@ function Header({ unreadCount }: HeaderProps) {
                       : 'text-slate-700 dark:text-gray-300 hover:bg-slate-50 dark:hover:bg-gray-800 hover:text-slate-900 dark:hover:text-gray-100'
                   }`}
                 >
-                  {label}
+                  {t(`nav.${key}` as TranslationKey)}
                 </button>
               ))}
               <button
@@ -184,7 +186,7 @@ function Header({ unreadCount }: HeaderProps) {
                 }}
                 className="text-left px-4 py-3 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
               >
-                Logout
+                {t('nav.logout')}
               </button>
             </nav>
           </div>
@@ -488,8 +490,17 @@ function useApplyAppearance(theme: ThemePreference, accentTheme: AccentTheme) {
 }
 
 export default function App() {
-  const { preferences } = usePreferences();
+  const { preferences, setPreferences } = usePreferences();
   useApplyAppearance(preferences.theme, preferences.accentTheme);
 
-  return <AppContent />;
+  return (
+    <I18nProvider
+      initialLocale={preferences.language ?? 'en'}
+      onLocaleChange={(locale) => {
+        void setPreferences({ language: locale });
+      }}
+    >
+      <AppContent />
+    </I18nProvider>
+  );
 }

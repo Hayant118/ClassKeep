@@ -267,3 +267,26 @@ export function saveLanguage(language: 'en' | 'zh'): void {
     // localStorage unavailable; ignore.
   }
 }
+
+// Full app locale, including languages downloaded on demand. The legacy
+// LANGUAGE_STORAGE_KEY above stays en/zh-only for the Review/Proposal fallbacks.
+const APP_LOCALE_STORAGE_KEY = 'classkeep.appLocale';
+
+export function getAppLocale(): string {
+  try {
+    const stored = localStorage.getItem(APP_LOCALE_STORAGE_KEY);
+    if (stored) return stored;
+  } catch {
+    // localStorage unavailable; fall through.
+  }
+  return getLanguage();
+}
+
+export function saveAppLocale(locale: string): void {
+  try {
+    localStorage.setItem(APP_LOCALE_STORAGE_KEY, locale);
+  } catch {
+    // localStorage unavailable; ignore.
+  }
+  saveLanguage(locale === 'zh' ? 'zh' : 'en');
+}

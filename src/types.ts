@@ -88,7 +88,8 @@ export interface Session {
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type AccentTheme = 'indigo' | 'emerald' | 'amber';
 export type ColorPaletteName = 'vivid' | 'pastel' | 'earth';
-export type LanguagePreference = 'en' | 'zh';
+/** Stored locale code. Bundled languages are en/zh; others load from /locales. */
+export type LanguagePreference = string;
 
 export interface CalendarPreferences {
   id: string;

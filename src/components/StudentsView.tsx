@@ -275,7 +275,9 @@ export function StudentsView() {
   } = useStudents();
   const { classes, loading: classesLoading, addClass, updateClass, deleteClass } = useClasses();
   const { preferences } = usePreferences();
-  const locale = preferences.language;
+  // This screen's dictionary currently covers en/zh; other locales use English
+  // until their keys are migrated into the global i18n dictionaries.
+  const locale: 'en' | 'zh' = preferences.language === 'zh' ? 'zh' : 'en';
   const t = LABELS[locale];
   const currency = preferences.currency || '¥';
   const { enrollments, addEnrollment, deleteEnrollment } = useEnrollments();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import type { AccentTheme, CalendarPreferences, ColorPaletteName, LanguagePreference, Student, ThemePreference } from '../types';
+import type { AccentTheme, CalendarPreferences, ColorPaletteName, Student, ThemePreference } from '../types';
+import { useI18n } from '../i18n';
 import {
   Bell,
   CalendarDays,
@@ -23,11 +24,11 @@ import {
 import { supabase } from '../lib/supabase';
 import { usePreferences } from '../hooks/usePreferences';
 import { useReminderSettings } from '../hooks/useReminderSettings';
-import { getLanguage, saveLanguage } from '../storage';
 import { getSessionColor, type SessionWithOverlap } from '../utils/calendar';
 import { COLOR_PALETTES } from '../utils/colors';
 import { COMMON_TIMEZONES, getDisplayTimezone, setDisplayTimezone } from '../utils/timezone';
 import { TimePicker } from './TimePicker';
+import { LanguagePicker } from './LanguagePicker';
 
 const SLOT_OPTIONS = [15, 30, 60];
 
@@ -47,11 +48,6 @@ const PALETTE_OPTIONS: { value: ColorPaletteName; label: string; colors: readonl
   { value: 'vivid', label: 'Vivid', colors: COLOR_PALETTES.vivid },
   { value: 'pastel', label: 'Pastel', colors: COLOR_PALETTES.pastel },
   { value: 'earth', label: 'Earth', colors: COLOR_PALETTES.earth },
-];
-
-const LANGUAGE_OPTIONS: { value: LanguagePreference; label: string }[] = [
-  { value: 'en', label: 'English' },
-  { value: 'zh', label: '中文' },
 ];
 
 const CURRENCY_CHIPS = ['¥', '$', '£', '€', 'HK$'];
@@ -312,9 +308,9 @@ function DisclosureSection({
 
 export function SettingsView({ students = [] }: { students?: Student[] }) {
   const { preferences, setPreferences, error: prefsError } = usePreferences();
+  const { t } = useI18n();
   const { settings, updateSettings } = useReminderSettings();
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
-  const [language, setLanguage] = useState<LanguagePreference>(getLanguage);
   const [displayTimezone, setDisplayTimezoneState] = useState<string>(getDisplayTimezone);
   const [sectionQuery, setSectionQuery] = useState('');
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -642,22 +638,14 @@ export function SettingsView({ students = [] }: { students?: Student[] }) {
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-gray-100">Language</h3>
-              <p className="text-sm text-slate-500 dark:text-gray-400 mt-1">
-                Interface language (applied app-wide in an upcoming release).
-              </p>
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-gray-100">{t('settings.language')}</h3>
+            <p className="text-sm text-slate-500 dark:text-gray-400 mt-1">
+              {t('settings.languageHint')}
+            </p>
+            <div className="mt-3">
+              <LanguagePicker />
             </div>
-            <SegmentedControl
-              ariaLabel="Language"
-              value={language}
-              options={LANGUAGE_OPTIONS}
-              onChange={(next) => {
-                setLanguage(next);
-                saveLanguage(next);
-              }}
-            />
           </div>
 
           <div className="pt-4 border-t border-slate-100 dark:border-gray-700">
