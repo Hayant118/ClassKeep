@@ -1,4 +1,5 @@
 // src/components/ProposalsView.tsx
+import { useI18n } from '../i18n';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
@@ -49,6 +50,7 @@ function SkeletonList() {
 }
 
 export function ProposalsView() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { proposals, loading, error, createDraft, deleteProposal } = useProposals();
   const [creating, setCreating] = useState(false);
@@ -76,25 +78,25 @@ export function ProposalsView() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this proposal? This cannot be undone.')) return;
+    if (!confirm(t('proposals.deleteConfirm'))) return;
     try {
       await deleteProposal(id);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to delete proposal');
+      alert(err instanceof Error ? err.message : t('proposals.deleteFailed'));
     }
   };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Proposals</h2>
+        <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{t('proposals.title')}</h2>
         <button
           type="button"
           onClick={handleCreate}
           disabled={creating}
           className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {creating ? 'Creating...' : 'New Proposal'}
+          {creating ? 'Creating...' : t('proposals.new')}
         </button>
       </div>
 
@@ -134,8 +136,8 @@ export function ProposalsView() {
       {!loading && !error && filteredProposals.length === 0 && (
         <div className="p-8 text-center text-slate-500 dark:text-gray-400 bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700">
           {filter === 'archived'
-            ? 'No archived proposals.'
-            : 'No active proposals. Click "New Proposal" to create a draft.'}
+            ? t('proposals.noArchived')
+            : t('proposals.noActive')}
         </div>
       )}
 
@@ -150,7 +152,7 @@ export function ProposalsView() {
               >
                 <div className="min-w-0">
                   <div className="font-medium text-slate-900 dark:text-gray-100 truncate">
-                    {proposal.title || 'Untitled Proposal'}
+                    {proposal.title || t('proposals.untitled')}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-gray-400 mt-0.5">
                     Created {formatDate(proposal.createdAt)}
@@ -165,7 +167,7 @@ export function ProposalsView() {
                 type="button"
                 onClick={() => handleDelete(proposal.id)}
                 className="p-2 rounded-lg text-slate-400 dark:text-gray-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors shrink-0"
-                aria-label="Delete proposal"
+                aria-label={t('proposals.deleteProposal')}
               >
                 <Trash2 className="w-4 h-4" />
               </button>

@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { MonthView } from '../MonthView';
@@ -78,10 +79,11 @@ function SessionList({
   enrollments: Enrollment[];
   format: Format;
 }) {
+  const { t } = useI18n();
   if (sessions.length === 0) {
     return (
       <div className="px-4 py-10 text-center text-sm text-slate-500 dark:text-gray-400">
-        No sessions in this period.
+        {t('billing.noSessionsPeriod')}
       </div>
     );
   }
@@ -102,9 +104,9 @@ function SessionList({
               </div>
               <div className="mt-0.5 text-xs text-slate-500 dark:text-gray-500">
                 {session.durationMinutes} min
-                {session.classId && ` · ${classes.find((c) => c.id === session.classId)?.name ?? 'Class'}`}
+                {session.classId && ` · ${classes.find((c) => c.id === session.classId)?.name ?? t('billing.class')}`}
                 {!session.classId && session.studentId &&
-                  ` · ${students.find((s) => s.id === session.studentId)?.name ?? 'Student'}`}
+                  ` · ${students.find((s) => s.id === session.studentId)?.name ?? t('common.student')}`}
                 {session.guestName && ` · ${session.guestName}`}
               </div>
             </div>
@@ -144,13 +146,14 @@ function DetailStats({
   hours: number;
   format: Format;
 }) {
+  const { t } = useI18n();
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-      <StatTile label="Projected" value={format(projected)} />
-      <StatTile label="Earned" value={format(earned)} tone="emerald" />
-      <StatTile label="Received" value={format(received)} tone="indigo" />
-      <StatTile label="Lost" value={format(lost)} tone="red" />
-      <StatTile label="Hours" value={hours.toFixed(1)} sub="completed" />
+      <StatTile label={t('billing.projected')} value={format(projected)} />
+      <StatTile label={t('billing.earned')} value={format(earned)} tone="emerald" />
+      <StatTile label={t('billing.received')} value={format(received)} tone="indigo" />
+      <StatTile label={t('billing.lost')} value={format(lost)} tone="red" />
+      <StatTile label={t('billing.hours')} value={hours.toFixed(1)} sub="completed" />
     </div>
   );
 }
@@ -184,14 +187,15 @@ export function StudentBillingDetail({
   onBack,
   onMonthChange,
 }: DetailProps & { studentId: string; received: number }) {
+  const { t } = useI18n();
   const student = students.find((s) => s.id === studentId);
   const ownSessions = sessions.filter((s) => !s.classId && s.studentId === studentId);
   const detail = computeDetail(ownSessions, students, enrollments, classes, period);
 
   return (
     <DetailShell
-      title={student?.name ?? 'Former student'}
-      subtitle="1-on-1 billing detail · group classes are billed to their class"
+      title={student?.name ?? t('billing.formerStudent')}
+      subtitle={t('billing.oneOnOneDetail')}
       color={student?.color}
       onBack={onBack}
     >
@@ -210,7 +214,7 @@ export function StudentBillingDetail({
       )}
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 dark:border-gray-700/70 px-4 py-3">
-          <SectionHeader title="Sessions" subtitle="Each 1-on-1 session is billed once" />
+          <SectionHeader title={t('billing.sessions')} subtitle={t('billing.eachOneOnOneBilled')} />
         </div>
         <SessionList
           sessions={detail.planned}
@@ -237,6 +241,7 @@ export function ClassBillingDetail({
   onBack,
   onMonthChange,
 }: DetailProps & { classId: string; received: number }) {
+  const { t } = useI18n();
   const cls = classes.find((c) => c.id === classId);
   const classSessions = sessions.filter((s) => s.classId === classId);
   const detail = computeDetail(classSessions, students, enrollments, classes, period);
@@ -245,19 +250,19 @@ export function ClassBillingDetail({
 
   return (
     <DetailShell
-      title={cls?.name ?? 'Unknown class'}
-      subtitle="Group billing detail · the whole class is one billing entity"
+      title={cls?.name ?? t('billing.unknownClass')}
+      subtitle={t('billing.groupDetail')}
       color={cls?.color}
       onBack={onBack}
     >
       <DetailStats {...detail} received={received} format={format} />
       <Card className="p-4">
         <SectionHeader
-          title="Enrolled students"
-          subtitle={`${roster.length} active · billing is not multiplied by headcount`}
+          title={t('billing.enrolledStudents')}
+          subtitle={t('billing.activeNotMultiplied', { count: roster.length })}
         />
         {roster.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500 dark:text-gray-400">No active enrollments.</p>
+          <p className="mt-3 text-sm text-slate-500 dark:text-gray-400">{t('billing.noEnrollments')}</p>
         ) : (
           <div className="mt-3 flex flex-wrap gap-2">
             {roster.map((enrollment) => {
@@ -268,7 +273,7 @@ export function ClassBillingDetail({
                   className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-gray-700/60 px-2.5 py-1 text-xs text-slate-700 dark:text-gray-200"
                 >
                   <span className="h-2 w-2 rounded-full" style={{ background: student?.color || 'var(--accent)' }} />
-                  {student?.name ?? 'Former student'}
+                  {student?.name ?? t('billing.formerStudent')}
                 </span>
               );
             })}
@@ -289,7 +294,7 @@ export function ClassBillingDetail({
       )}
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 dark:border-gray-700/70 px-4 py-3">
-          <SectionHeader title="Sessions" subtitle="One charge per class session, regardless of roster size" />
+          <SectionHeader title={t('billing.sessions')} subtitle={t('billing.oneChargePerSession')} />
         </div>
         <SessionList
           sessions={detail.planned}

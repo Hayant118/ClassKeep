@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n';
 import {
   Bar,
   BarChart,
@@ -68,14 +69,15 @@ export function EarningsChart({
   format: Format;
   compact: Format;
 }) {
+  const { t } = useI18n();
   return (
     <Card className="p-4">
       <SectionHeader
-        title="Earned vs Collected vs Projected"
-        subtitle="Income billed, cash received, and scheduled expectation"
+        title={t('charts.earnedVsCollected')}
+        subtitle={t('charts.earnedVsCollectedHint')}
       />
       {data.every((point) => point.earned === 0 && point.collected === 0 && point.projected === 0) ? (
-        <EmptyState title="No income in this window" description="Complete or schedule a session to see the trend." />
+        <EmptyState title={t('charts.noIncomeWindow')} description={t('charts.noIncomeHint')} />
       ) : (
         <div className="mt-4 h-[280px]">
           <ResponsiveContainer width="100%" height="100%">
@@ -85,10 +87,10 @@ export function EarningsChart({
               <YAxis tickFormatter={compact} tick={axisTick} tickLine={false} axisLine={false} width={56} />
               <Tooltip content={<ChartTooltip format={format} />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
               <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-              <Bar name="Earned" dataKey="earned" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={22} />
-              <Bar name="Collected" dataKey="collected" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={22} />
+              <Bar name={t('billing.earned')} dataKey="earned" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={22} />
+              <Bar name={t('billing.collected')} dataKey="collected" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={22} />
               <Line
-                name="Projected"
+                name={t('billing.projected')}
                 type="monotone"
                 dataKey="projected"
                 stroke="#f59e0b"
@@ -114,11 +116,12 @@ export function RevenueMixChart({
   format: Format;
   compact: Format;
 }) {
+  const { t } = useI18n();
   return (
     <Card className="p-4">
-      <SectionHeader title="Revenue mix" subtitle="1-on-1 sessions versus group classes" />
+      <SectionHeader title={t('charts.revenueMix')} subtitle={t('charts.revenueMixHint')} />
       {data.every((point) => point.oneOnOne === 0 && point.group === 0) ? (
-        <EmptyState title="No completed sessions yet" />
+        <EmptyState title={t('charts.noCompleted')} />
       ) : (
         <div className="mt-4 h-[280px]">
           <ResponsiveContainer width="100%" height="100%">
@@ -128,8 +131,8 @@ export function RevenueMixChart({
               <YAxis tickFormatter={compact} tick={axisTick} tickLine={false} axisLine={false} width={56} />
               <Tooltip content={<ChartTooltip format={format} />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
               <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-              <Bar name="1-on-1" dataKey="oneOnOne" stackId="mix" fill="#6366f1" maxBarSize={28} />
-              <Bar name="Group" dataKey="group" stackId="mix" fill="#06b6d4" radius={[4, 4, 0, 0]} maxBarSize={28} />
+              <Bar name={t('calendar.oneOnOne')} dataKey="oneOnOne" stackId="mix" fill="#6366f1" maxBarSize={28} />
+              <Bar name={t('charts.group')} dataKey="group" stackId="mix" fill="#06b6d4" radius={[4, 4, 0, 0]} maxBarSize={28} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -147,11 +150,12 @@ export function CancellationChart({
   format: Format;
   compact: Format;
 }) {
+  const { t } = useI18n();
   return (
     <Card className="p-4">
-      <SectionHeader title="Lost to cancellations" subtitle="Revenue from cancelled sessions" />
+      <SectionHeader title={t('charts.lostToCancellations')} subtitle={t('charts.lostHint')} />
       {data.every((point) => point.cancelledLoss === 0) ? (
-        <EmptyState title="No cancelled sessions" description="Nothing lost in this window." />
+        <EmptyState title={t('charts.noCancelled')} description={t('charts.noCancelledHint')} />
       ) : (
         <div className="mt-4 h-[240px]">
           <ResponsiveContainer width="100%" height="100%">
@@ -160,7 +164,7 @@ export function CancellationChart({
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} />
               <YAxis tickFormatter={compact} tick={axisTick} tickLine={false} axisLine={false} width={56} />
               <Tooltip content={<ChartTooltip format={format} />} cursor={{ fill: 'rgba(239,68,68,0.06)' }} />
-              <Bar name="Lost" dataKey="cancelledLoss" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={24} />
+              <Bar name={t('billing.lost')} dataKey="cancelledLoss" fill="#ef4444" radius={[4, 4, 0, 0]} maxBarSize={24} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -178,11 +182,12 @@ export function ConcentrationChart({
   total: number;
   format: Format;
 }) {
+  const { t } = useI18n();
   return (
     <Card className="p-4">
-      <SectionHeader title="Revenue concentration" subtitle="Top income sources in this period" />
+      <SectionHeader title={t('charts.revenueConcentration')} subtitle={t('charts.concentrationHint')} />
       {data.length === 0 ? (
-        <EmptyState title="No income to compare" />
+        <EmptyState title={t('charts.noIncomeCompare')} />
       ) : (
         <>
           <div className="relative mt-2 h-[230px]">
@@ -205,7 +210,7 @@ export function ConcentrationChart({
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-gray-500">Total</span>
+              <span className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-gray-500">{t('charts.total')}</span>
               <span className="text-lg font-bold tabular-nums text-slate-900 dark:text-white">{format(total)}</span>
             </div>
           </div>
@@ -233,10 +238,11 @@ export function IncomeHeatmap({
   data: HeatmapPoint[];
   format: Format;
 }) {
+  const { t } = useI18n();
   const max = Math.max(...data.map((point) => point.earned), 0);
   return (
     <Card className="p-4">
-      <SectionHeader title="Daily activity" subtitle="Last 28 days · darker means more earned" />
+      <SectionHeader title={t('charts.dailyActivity')} subtitle={t('charts.dailyHint')} />
       <div className="mt-4 grid grid-cols-7 gap-1.5">
         {data.map((point) => {
           const intensity = max > 0 ? point.earned / max : 0;
@@ -277,8 +283,9 @@ export function StudentTrendChart({
   format: Format;
   compact: Format;
 }) {
+  const { t } = useI18n();
   if (data.every((point) => point.income === 0)) {
-    return <EmptyState title="No recent income" />;
+    return <EmptyState title={t('charts.noRecentIncome')} />;
   }
   return (
     <div className="h-[200px]">
@@ -288,7 +295,7 @@ export function StudentTrendChart({
           <XAxis dataKey="month" tickFormatter={(value: string) => value.slice(5)} tick={axisTick} tickLine={false} axisLine={{ stroke: gridStroke }} />
           <YAxis tickFormatter={compact} tick={axisTick} tickLine={false} axisLine={false} width={52} />
           <Tooltip content={<ChartTooltip format={format} />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
-          <Bar dataKey="income" name="Income" fill={color} radius={[4, 4, 0, 0]} maxBarSize={32} />
+          <Bar dataKey="income" name={t('billing.income')} fill={color} radius={[4, 4, 0, 0]} maxBarSize={32} />
         </BarChart>
       </ResponsiveContainer>
     </div>

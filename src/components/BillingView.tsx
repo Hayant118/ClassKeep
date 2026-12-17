@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -54,6 +55,7 @@ interface BillingViewProps {
 }
 
 export function BillingView({ sessions: sessionsProp, classes, students }: BillingViewProps) {
+  const { t } = useI18n();
   const { sessions: fetchedSessions, loading: sessionsLoading, error: sessionsError } = useSessions();
   const { enrollments, loading: enrollmentsLoading } = useEnrollments();
   const { payments, fetchPayments, loading: paymentsLoading } = usePayments();
@@ -130,7 +132,7 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
 
   const exportCsv = () => {
     const rows: string[][] = [
-      ['Type', 'Name', 'Income', 'Collected', 'Sessions', 'Hours'],
+      [t('billing.type'), t('billing.name'), t('billing.income'), t('billing.collected'), t('billing.sessions'), t('billing.hours')],
       ...entities.map((entity) => [
         entity.kind,
         entity.name,
@@ -190,7 +192,7 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Billing</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{t('billing.title')}</h2>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-gray-400">
             Income, collections, and profitability at a glance
           </p>
@@ -212,9 +214,9 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
             setOffset(0);
           }}
           options={[
-            { value: 'month', label: 'Month' },
-            { value: 'quarter', label: 'Quarter' },
-            { value: 'year', label: 'Year' },
+            { value: 'month', label: t('billing.month') },
+            { value: 'quarter', label: t('billing.quarter') },
+            { value: 'year', label: t('billing.year') },
           ]}
         />
         <div className="flex items-center gap-1 rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-1">
@@ -222,14 +224,14 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
             type="button"
             onClick={() => setOffset((value) => value - 1)}
             className="rounded-lg px-2.5 py-1.5 text-sm text-slate-600 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-gray-700"
-            aria-label="Previous period"
+            aria-label={t('billing.prevPeriod')}
           >
             <ChevronRight className="h-4 w-4 rotate-180" />
           </button>
           <button
             type="button"
             onClick={() => setOffset(0)}
-            title="Jump to current period"
+            title={t('billing.currentPeriod')}
             className="min-w-[112px] text-center text-sm font-semibold text-slate-800 dark:text-gray-100"
           >
             {label}
@@ -238,7 +240,7 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
             type="button"
             onClick={() => setOffset((value) => value + 1)}
             className="rounded-lg px-2.5 py-1.5 text-sm text-slate-600 dark:text-gray-300 hover:bg-slate-100 dark:hover:bg-gray-700"
-            aria-label="Next period"
+            aria-label={t('billing.nextPeriod')}
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -248,9 +250,9 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
           value={incomeView}
           onChange={setIncomeView}
           options={[
-            { value: 'all', label: 'All' },
+            { value: 'all', label: t('common.all') },
             { value: 'individual', label: '1-on-1' },
-            { value: 'group', label: 'Groups' },
+            { value: 'group', label: t('billing.groups') },
           ]}
         />
         <SegmentedControl
@@ -258,8 +260,8 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
           value={primaryMetric}
           onChange={(value) => setPreferences({ billingPrimaryMetric: value })}
           options={[
-            { value: 'earned', label: 'Earned' },
-            { value: 'projected', label: 'Projected' },
+            { value: 'earned', label: t('billing.earned') },
+            { value: 'projected', label: t('billing.projected') },
           ]}
         />
       </div>
@@ -269,7 +271,7 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-500">
-              {label} · {primaryMetric === 'earned' ? 'Income earned' : 'Income projected'}
+              {label} · {primaryMetric === 'earned' ? t('billing.incomeEarned') : t('billing.incomeProjected')}
             </p>
             <p className="mt-1.5 text-4xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">
               {format(headline)}
@@ -279,22 +281,22 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
             </p>
           </div>
           <div className="flex flex-col items-start gap-1.5 sm:items-end">
-            <Delta value={summary.momChange} label="vs prior" />
-            <Delta value={summary.yoyChange} label="vs year ago" />
+            <Delta value={summary.momChange} label={t('billing.vsPrior')} />
+            <Delta value={summary.yoyChange} label={t('billing.vsYearAgo')} />
           </div>
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatTile label="Projected" value={format(summary.projected)} />
-          <StatTile label="Collected" value={format(summary.collected)} tone="emerald" />
+          <StatTile label={t('billing.projected')} value={format(summary.projected)} />
+          <StatTile label={t('billing.collected')} value={format(summary.collected)} tone="emerald" />
           <StatTile
-            label="Outstanding"
+            label={t('billing.outstanding')}
             value={format(summary.outstanding)}
             sub={summary.overpaid > 0 ? `${format(summary.overpaid)} overpaid` : undefined}
             tone="amber"
           />
           <StatTile
-            label="Prepaid balance"
+            label={t('billing.prepaidBalance')}
             value={format(summary.prepaidBalance)}
             sub={summary.lowBalanceCount ? `${summary.lowBalanceCount} low balance` : undefined}
             tone="indigo"
@@ -303,7 +305,7 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
 
         <div className="mt-4">
           <div className="mb-1.5 flex items-center justify-between text-xs text-slate-500 dark:text-gray-400">
-            <span>Earned against projection</span>
+            <span>{t('billing.earnedAgainstProjection')}</span>
             <span className="font-semibold tabular-nums">{earnedPercent}%</span>
           </div>
           <ProgressBar value={summary.earned} max={summary.projected} />
@@ -323,13 +325,13 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionHeader
           title={`${label} breakdown`}
-          subtitle="Students and classes that generated income · group classes counted once"
+          subtitle={t('billing.incomeNote')}
         />
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <div className="w-40 pl-7 sm:w-52">
-              <SearchInput value={search} onChange={setSearch} placeholder="Search names" />
+              <SearchInput value={search} onChange={setSearch} placeholder={t('billing.searchNames')} />
             </div>
           </div>
           <SegmentedControl
@@ -337,9 +339,9 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
             value={sort}
             onChange={setSort}
             options={[
-              { value: 'income', label: 'Income' },
-              { value: 'sessions', label: 'Sessions' },
-              { value: 'name', label: 'Name' },
+              { value: 'income', label: t('billing.income') },
+              { value: 'sessions', label: t('billing.sessions') },
+              { value: 'name', label: t('billing.name') },
             ]}
           />
         </div>
@@ -349,23 +351,23 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
         {incomeView !== 'group' && (
           <BreakdownPanel
             title="1-on-1 students"
-            subtitle="Each student's own sessions only"
+            subtitle={t('billing.eachStudentOnly')}
             rows={sortedStudents}
             format={format}
             onSelect={openDetail}
             emptyLabel={
-              search ? 'No students match your search.' : 'No 1-on-1 income in this period.'
+              search ? t('billing.noStudentMatch') : t('billing.noOneOnOneIncome')
             }
           />
         )}
         {incomeView !== 'individual' && (
           <BreakdownPanel
-            title="Group classes"
-            subtitle="One charge per class session, not per student"
+            title={t('billing.groupClasses')}
+            subtitle={t('billing.oneChargePerClass')}
             rows={sortedClasses}
             format={format}
             onSelect={openDetail}
-            emptyLabel={search ? 'No classes match your search.' : 'No group income in this period.'}
+            emptyLabel={search ? t('billing.noClassMatch') : t('billing.noGroupIncome')}
           />
         )}
       </div>
@@ -374,9 +376,9 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'overview', label: 'Overview' },
-          { value: 'students', label: 'Students' },
-          { value: 'classes', label: 'Classes' },
+          { value: 'overview', label: t('billing.overview') },
+          { value: 'students', label: t('billing.students') },
+          { value: 'classes', label: t('billing.classes') },
         ]}
       />
 
@@ -385,9 +387,9 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <StatTile label="Avg / session" value={format(summary.averageSessionRate)} />
             <StatTile label="Revenue / hour" value={format(summary.revenuePerHour)} />
-            <StatTile label="Active students" value={summary.activeStudents} sub={`${summary.activeClasses} classes`} />
+            <StatTile label={t('billing.activeStudents')} value={summary.activeStudents} sub={`${summary.activeClasses} classes`} />
             <StatTile
-              label="Cancellation rate"
+              label={t('billing.cancellationRate')}
               value={`${(summary.cancellationRate * 100).toFixed(1)}%`}
               sub={format(summary.cancelledLoss)}
               tone={summary.cancellationRate > 0.1 ? 'red' : 'default'}
@@ -410,7 +412,7 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
               <EmptyState
                 icon={<UserRound className="h-8 w-8" />}
                 title="No 1-on-1 students"
-                description="Group-class income is shown on the Classes tab."
+                description={t('billing.groupIncomeNote')}
               />
             </Card>
           ) : (
@@ -448,13 +450,13 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
                         <div className="font-semibold tabular-nums text-slate-900 dark:text-white">{format(income)}</div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500 dark:text-gray-400">Sessions</div>
+                        <div className="text-[11px] text-slate-500 dark:text-gray-400">{t('billing.sessions')}</div>
                         <div className="font-semibold text-slate-900 dark:text-white">
                           {family.members.reduce((sum, m) => sum + m.sessionCount, 0)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500 dark:text-gray-400">All time</div>
+                        <div className="text-[11px] text-slate-500 dark:text-gray-400">{t('billing.allTime')}</div>
                         <div className="font-semibold tabular-nums text-slate-900 dark:text-white">
                           {compact(family.members.reduce((sum, m) => sum + m.allTimeIncome, 0))}
                         </div>
@@ -508,17 +510,17 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500 dark:text-gray-400">Sessions</div>
+                        <div className="text-[11px] text-slate-500 dark:text-gray-400">{t('billing.sessions')}</div>
                         <div className="font-semibold text-slate-900 dark:text-white">{metric.sessionCount}</div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500 dark:text-gray-400">Avg</div>
+                        <div className="text-[11px] text-slate-500 dark:text-gray-400">{t('billing.avg')}</div>
                         <div className="font-semibold tabular-nums text-slate-900 dark:text-white">
                           {compact(metric.averageRate)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500 dark:text-gray-400">Received</div>
+                        <div className="text-[11px] text-slate-500 dark:text-gray-400">{t('billing.received')}</div>
                         <div className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
                           {compact(metric.received)}
                         </div>
@@ -546,8 +548,8 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
             <Card>
               <EmptyState
                 icon={<Layers3 className="h-8 w-8" />}
-                title="No classes yet"
-                description="Group classes are billed once per session regardless of roster size."
+                title={t('billing.noClassesYet')}
+                description={t('billing.groupBillingNote')}
               />
             </Card>
           ) : (
@@ -569,9 +571,9 @@ export function BillingView({ sessions: sessionsProp, classes, students }: Billi
                     </div>
                     <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <StatTile label={label} value={compact(metric.income)} />
-                      <StatTile label="Sessions" value={metric.sessionCount} />
-                      <StatTile label="Students" value={metric.enrolledCount} />
-                      <StatTile label="Received" value={compact(metric.received)} tone="emerald" />
+                      <StatTile label={t('billing.sessions')} value={metric.sessionCount} />
+                      <StatTile label={t('billing.students')} value={metric.enrolledCount} />
+                      <StatTile label={t('billing.received')} value={compact(metric.received)} tone="emerald" />
                     </div>
                     <div className="mt-3 text-[11px] text-slate-500 dark:text-gray-500">
                       {metric.hours.toFixed(1)} hours · {format(metric.averageRate)} per session · billed once per session

@@ -1,4 +1,5 @@
 // src/components/RemindersView.tsx
+import { useI18n } from '../i18n';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Clock, AlertTriangle, ClipboardCheck, Sun, X } from 'lucide-react';
@@ -23,21 +24,22 @@ const TYPE_ACCENTS: Record<Reminder['type'], { dot: string; icon: string; border
   daily_digest: { dot: 'bg-emerald-500', icon: 'text-emerald-600 dark:text-emerald-300', border: 'border-l-emerald-500' },
 };
 
-function formatRelativeTime(dateStr: string): string {
+function formatRelativeTime(dateStr: string, t: ReturnType<typeof useI18n>['t']): string {
   const date = new Date(dateStr);
   const now = new Date();
   const diffSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
-  if (diffSeconds < 60) return 'just now';
+  if (diffSeconds < 60) return t('reminders.justNow');
   const diffMinutes = Math.floor(diffSeconds / 60);
-  if (diffMinutes < 60) return `${diffMinutes} min ago`;
+  if (diffMinutes < 60) return t('reminders.minutesAgo', { count: diffMinutes });
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+  if (diffHours < 24) return t(diffHours > 1 ? 'reminders.hoursAgo' : 'reminders.hourAgo', { count: diffHours });
   const diffDays = Math.floor(diffHours / 24);
-  return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+  return t(diffDays > 1 ? 'reminders.daysAgo' : 'reminders.dayAgo', { count: diffDays });
 }
 
 export function RemindersView() {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const { reminders, history, loading, dismissReminder, dismissAll, clearHistory } = useReminders();
   const { sessions } = useSessions();
@@ -83,7 +85,7 @@ export function RemindersView() {
     }`;
 
   const handleClearHistory = async () => {
-    if (!confirm('Delete all reminder history? This cannot be undone.')) return;
+    if (!confirm(t('reminders.deleteAllConfirm'))) return;
     await clearHistory();
   };
 
@@ -92,8 +94,8 @@ export function RemindersView() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Reminders</h2>
-          <p className="text-sm text-slate-500">Stay on top of your schedule</p>
+          <h2 className="text-2xl font-bold text-slate-900">{t('reminders.title')}</h2>
+          <p className="text-sm text-slate-500">{t('reminders.subtitle')}</p>
         </div>
         {reminders.length > 0 && (
           <button
@@ -127,11 +129,11 @@ export function RemindersView() {
 
       {/* List */}
       {loading ? (
-        <div className="text-center text-slate-500 dark:text-gray-400 py-12">Loading reminders...</div>
+        <div className="text-center text-slate-500 dark:text-gray-400 py-12">{t('reminders.loading')}</div>
       ) : sortedItems.length === 0 ? (
         <div className="p-12 text-center bg-white dark:bg-gray-800 rounded-xl border border-slate-200 dark:border-gray-700">
           <Bell className="w-10 h-10 text-slate-300 dark:text-gray-600 mx-auto mb-3" />
-          <p className="text-slate-500 dark:text-gray-400">No reminders</p>
+          <p className="text-slate-500 dark:text-gray-400">{t('reminders.empty')}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -163,7 +165,7 @@ export function RemindersView() {
                       </p>
                     )}
                     <p className="text-xs text-slate-500 mt-1.5">
-                      {formatRelativeTime(reminder.created_at)}
+                      {formatRelativeTime(reminder.created_at, t)}
                     </p>
                   </div>
 
@@ -175,7 +177,7 @@ export function RemindersView() {
                         dismissReminder(reminder.id);
                       }}
                       className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors shrink-0"
-                      aria-label="Dismiss"
+                      aria-label={t('reminders.dismiss')}
                     >
                       <X className="w-4 h-4" />
                     </button>

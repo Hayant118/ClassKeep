@@ -1,5 +1,12 @@
 import { format, startOfMonth, startOfWeek, addDays, addMonths } from 'date-fns';
+import { zhCN } from 'date-fns/locale';
 import { fromZonedTime, toZonedTime } from 'date-fns-tz';
+import { getAppLocale } from '../storage';
+
+function formatLocal(date: Date | number, pattern: string): string {
+  const locale = getAppLocale() === 'zh' ? zhCN : undefined;
+  return format(date, pattern, locale ? { locale } : undefined);
+}
 
 export const DEFAULT_TIMEZONE = 'Asia/Shanghai';
 
@@ -127,7 +134,7 @@ export function fromUtcIso(utcIso: string, timezone: string): Date {
 
 export function formatDateKeyInTz(utcIso: string, timezone: string): string {
   try {
-    return format(fromUtcIso(utcIso, timezone), 'yyyy-MM-dd');
+    return formatLocal(fromUtcIso(utcIso, timezone), 'yyyy-MM-dd');
   } catch (err) {
     console.warn('[ClassKeep] Failed to format date key.', { utcIso, timezone, err });
     return 'invalid-date';
@@ -136,7 +143,7 @@ export function formatDateKeyInTz(utcIso: string, timezone: string): string {
 
 export function formatTimeInTz(utcIso: string, timezone: string): string {
   try {
-    return format(fromUtcIso(utcIso, timezone), 'HH:mm');
+    return formatLocal(fromUtcIso(utcIso, timezone), 'HH:mm');
   } catch (err) {
     console.warn('[ClassKeep] Failed to format time.', { utcIso, timezone, err });
     return 'invalid-time';
@@ -145,7 +152,7 @@ export function formatTimeInTz(utcIso: string, timezone: string): string {
 
 export function formatDisplayDateInTz(utcIso: string, timezone: string): string {
   try {
-    return format(fromUtcIso(utcIso, timezone), 'MMM d');
+    return formatLocal(fromUtcIso(utcIso, timezone), 'MMM d');
   } catch (err) {
     console.warn('[ClassKeep] Failed to format display date.', { utcIso, timezone, err });
     return 'Invalid';
@@ -154,7 +161,7 @@ export function formatDisplayDateInTz(utcIso: string, timezone: string): string 
 
 export function formatDisplayWeekdayInTz(utcIso: string, timezone: string): string {
   try {
-    return format(fromUtcIso(utcIso, timezone), 'EEE');
+    return formatLocal(fromUtcIso(utcIso, timezone), 'EEE');
   } catch (err) {
     console.warn('[ClassKeep] Failed to format weekday.', { utcIso, timezone, err });
     return '???';
@@ -163,7 +170,7 @@ export function formatDisplayWeekdayInTz(utcIso: string, timezone: string): stri
 
 export function formatFullDateTimeInTz(utcIso: string, timezone: string): string {
   try {
-    return format(fromUtcIso(utcIso, timezone), 'MMM d, yyyy h:mm a');
+    return formatLocal(fromUtcIso(utcIso, timezone), 'MMM d, yyyy h:mm a');
   } catch (err) {
     console.warn('[ClassKeep] Failed to format full date time.', { utcIso, timezone, err });
     return 'Invalid';
@@ -184,28 +191,28 @@ export function startOfWeekInTz(utcDate: Date, timezone: string): Date {
   const safe = safeDateInput(utcDate, 'startOfWeekInTz');
   const zoned = toZonedTime(safe, timezone);
   const monday = startOfWeek(zoned, { weekStartsOn: 1 });
-  return fromZonedTime(format(monday, 'yyyy-MM-dd HH:mm:ss'), timezone);
+  return fromZonedTime(formatLocal(monday, 'yyyy-MM-dd HH:mm:ss'), timezone);
 }
 
 export function startOfMonthInTz(utcDate: Date, timezone: string): Date {
   const safe = safeDateInput(utcDate, 'startOfMonthInTz');
   const zoned = toZonedTime(safe, timezone);
   const firstOfMonth = startOfMonth(zoned);
-  return fromZonedTime(format(firstOfMonth, 'yyyy-MM-dd HH:mm:ss'), timezone);
+  return fromZonedTime(formatLocal(firstOfMonth, 'yyyy-MM-dd HH:mm:ss'), timezone);
 }
 
 export function addDaysInTz(utcDate: Date, days: number, timezone: string): Date {
   const safe = safeDateInput(utcDate, 'addDaysInTz');
   const zoned = toZonedTime(safe, timezone);
   const next = addDays(zoned, days);
-  return fromZonedTime(format(next, 'yyyy-MM-dd HH:mm:ss'), timezone);
+  return fromZonedTime(formatLocal(next, 'yyyy-MM-dd HH:mm:ss'), timezone);
 }
 
 export function addMonthsInTz(utcDate: Date, months: number, timezone: string): Date {
   const safe = safeDateInput(utcDate, 'addMonthsInTz');
   const zoned = toZonedTime(safe, timezone);
   const next = addMonths(zoned, months);
-  return fromZonedTime(format(next, 'yyyy-MM-dd HH:mm:ss'), timezone);
+  return fromZonedTime(formatLocal(next, 'yyyy-MM-dd HH:mm:ss'), timezone);
 }
 
 export function getCalendarDaysForMonth(
@@ -218,7 +225,7 @@ export function getCalendarDaysForMonth(
   const days: Date[] = [];
   for (let i = 0; i < 42; i++) {
     const zonedDay = addDays(gridStart, i);
-    days.push(fromZonedTime(format(zonedDay, 'yyyy-MM-dd HH:mm:ss'), timezone));
+    days.push(fromZonedTime(formatLocal(zonedDay, 'yyyy-MM-dd HH:mm:ss'), timezone));
   }
   return days;
 }
@@ -226,7 +233,7 @@ export function getCalendarDaysForMonth(
 export function formatLongDateInTz(utcDate: Date, timezone: string): string {
   try {
     const safe = safeDateInput(utcDate, 'formatLongDateInTz');
-    return format(toZonedTime(safe, timezone), 'EEEE, MMMM d');
+    return formatLocal(toZonedTime(safe, timezone), 'EEEE, MMMM d');
   } catch (err) {
     console.warn('[ClassKeep] Failed to format long date.', { utcDate, timezone, err });
     return 'Invalid';
@@ -236,7 +243,7 @@ export function formatLongDateInTz(utcDate: Date, timezone: string): string {
 export function formatMonthYearInTz(utcDate: Date, timezone: string): string {
   try {
     const safe = safeDateInput(utcDate, 'formatMonthYearInTz');
-    return format(toZonedTime(safe, timezone), 'MMMM yyyy');
+    return formatLocal(toZonedTime(safe, timezone), 'MMMM yyyy');
   } catch (err) {
     console.warn('[ClassKeep] Failed to format month/year.', { utcDate, timezone, err });
     return 'Invalid';
@@ -251,8 +258,8 @@ export function formatWeekRangeInTz(
     const safe = safeDateInput(weekStartUtc, 'formatWeekRangeInTz');
     const startZoned = toZonedTime(safe, timezone);
     const endZoned = addDays(startZoned, 6);
-    const startStr = format(startZoned, 'MMM d');
-    const endStr = format(endZoned, 'MMM d, yyyy');
+    const startStr = formatLocal(startZoned, 'MMM d');
+    const endStr = formatLocal(endZoned, 'MMM d, yyyy');
     return `${startStr} - ${endStr}`;
   } catch (err) {
     console.warn('[ClassKeep] Failed to format week range.', { weekStartUtc, timezone, err });
@@ -263,7 +270,7 @@ export function formatWeekRangeInTz(
 export function getDayIndexInWeek(utcDate: Date, timezone: string): number {
   try {
     const safe = safeDateInput(utcDate, 'getDayIndexInWeek');
-    const day = Number(format(toZonedTime(safe, timezone), 'i'));
+    const day = Number(formatLocal(toZonedTime(safe, timezone), 'i'));
     return day - 1;
   } catch (err) {
     console.warn('[ClassKeep] Failed to get day index.', { utcDate, timezone, err });

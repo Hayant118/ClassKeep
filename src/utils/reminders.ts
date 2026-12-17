@@ -2,6 +2,20 @@
 import { supabase } from '../lib/supabase';
 import type { Class, Reminder, Session, Student } from '../types';
 import { getNowInDisplayTz } from './timezone';
+import { getAppLocale } from '../storage';
+import { en, type TranslationKey } from '../i18n/en';
+import { zh } from '../i18n/zh';
+
+function tr(key: TranslationKey, params?: Record<string, string | number>): string {
+  const messages = getAppLocale() === 'zh' ? zh : en;
+  let value: string = messages[key] ?? en[key] ?? key;
+  if (params) {
+    value = value.replace(/\{(\w+)\}/g, (match, name: string) =>
+      params[name] === undefined ? match : String(params[name])
+    );
+  }
+  return value;
+}
 
 export const PRE_CLASS_STALE_MINUTES = 30;
 
@@ -73,7 +87,7 @@ async function createReminder(reminder: Omit<Reminder, 'id' | 'created_at'>) {
 }
 
 function getClassName(classes: Class[], classId: string | undefined): string {
-  return classId ? classes.find((c) => c.id === classId)?.name ?? 'Class' : 'Class';
+  return classId ? classes.find((c) => c.id === classId)?.name ?? tr('reminderText.class') : tr('reminderText.class');
 }
 
 function getStudentNamesForClass(
@@ -81,20 +95,20 @@ function getStudentNamesForClass(
   enrollments: Array<{ classId: string; studentId: string }>,
   students: Student[]
 ): string {
-  if (!classId) return 'No students';
+  if (!classId) return tr('reminders.noStudents');
   return (
     enrollments
       .filter((e) => e.classId === classId)
       .map((e) => students.find((s) => s.id === e.studentId)?.name)
       .filter(Boolean)
-      .join(', ') || 'No students'
+      .join(', ') || tr('reminders.noStudents')
   );
 }
 
 function getSessionDisplayName(classes: Class[], students: Student[], session: Session): string {
   if (session.classId) return getClassName(classes, session.classId);
-  if (session.studentId) return students.find((s) => s.id === session.studentId)?.name ?? 'Student';
-  return 'Session';
+  if (session.studentId) return students.find((s) => s.id === session.studentId)?.name ?? tr('reminderText.student');
+  return tr('reminderText.session');
 }
 
 function getSessionStudentNames(
@@ -103,7 +117,7 @@ function getSessionStudentNames(
   students: Student[]
 ): string {
   if (session.studentId) {
-    return students.find((s) => s.id === session.studentId)?.name ?? 'Student';
+    return students.find((s) => s.id === session.studentId)?.name ?? tr('reminderText.student');
   }
   return getStudentNamesForClass(session.classId, enrollments, students);
 }
@@ -166,8 +180,8 @@ export async function checkPreClassReminders(
       user_id: userData.user.id,
       type: 'pre_class',
       reference_id: session.id,
-      title: `Upcoming: ${className} in ${minutesUntil} min`,
-      body: `${studentNames} — ${session.plannedTime} (${session.durationMinutes} min)`,
+      title: tr('reminderText.upcoming', { name: className, minutes: minutesUntil }),
+      body: tr('reminderText.body', { names: studentNames, time: session.plannedTime, duration: session.durationMinutes }),
       scheduled_at: sessionTime.toISOString(),
     });
   }
@@ -210,7 +224,7 @@ export async function generateDailyDigest(
   await createReminder({
     user_id: userData.user.id,
     type: 'daily_digest',
-    title: `Today: ${todaysSessions.length} classes`,
+    title: tr('reminderText.today', { count: todaysSessions.length }),
     body: items,
     scheduled_at: `${today}T${dailyDigestTime}`,
   });
