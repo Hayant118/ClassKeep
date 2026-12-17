@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, Search, X } from 'lucide-react';
@@ -35,10 +36,13 @@ export function StudentPicker({
   sections,
   value,
   onChange,
-  placeholder = 'Search students…',
-  emptyMessage = 'No students match your search.',
+  placeholder,
+  emptyMessage,
   footer,
 }: StudentPickerProps) {
+  const { t } = useI18n();
+  const searchPlaceholder = placeholder ?? t('picker.search');
+  const searchEmptyMessage = emptyMessage ?? t('picker.noMatch');
   const [query, setQuery] = useState('');
   const [manualOpen, setManualOpen] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(sections.map((section) => [section.key, section.defaultOpen ?? false]))
@@ -76,16 +80,16 @@ export function StudentPicker({
           onKeyDown={(event) => {
             if (event.key === 'Escape') setQuery('');
           }}
-          placeholder={placeholder}
+          placeholder={searchPlaceholder}
           className={INPUT_CLASS}
-          aria-label={placeholder}
+          aria-label={searchPlaceholder}
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
             className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-gray-200"
-            aria-label="Clear search"
+            aria-label={t('picker.clearSearch')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -110,7 +114,7 @@ export function StudentPicker({
       <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-300 dark:border-gray-600 divide-y divide-slate-100 dark:divide-gray-700">
         {matchingSections.length === 0 && (
           <p className="px-3 py-4 text-center text-sm text-slate-500 dark:text-gray-400">
-            {emptyMessage}
+            {searchEmptyMessage}
           </p>
         )}
 
@@ -194,7 +198,7 @@ export function StudentPicker({
                                 : 'text-slate-500 dark:text-gray-400'
                             }`}
                           >
-                            {selected ? 'Selected' : option.actionLabel}
+                            {selected ? t('picker.selected') : option.actionLabel}
                           </span>
                         )}
                       </button>

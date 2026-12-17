@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 // src/components/ProgressLogModal.tsx
 import { useEffect, useMemo, useState } from 'react';
 import type { CatchUpMaterial, Class, Curriculum, Enrollment, Session, Student } from '../types';
@@ -42,6 +43,7 @@ export function ProgressLogModal({
   isCatchUpOverride,
   onSave,
 }: ProgressLogModalProps) {
+  const { t } = useI18n();
   const isGroup = Boolean(session.classId);
   const isCatchUp = isCatchUpOverride ?? (!isGroup && Boolean(session.isAdditional));
   const {
@@ -316,20 +318,20 @@ export function ProgressLogModal({
   const studentName = session.studentId
     ? students.find((s) => s.id === session.studentId)?.name
     : undefined;
-  const contextName = className ?? studentName ?? 'Session';
+  const contextName = className ?? studentName ?? t('progress.session');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
-            {isGroup ? 'Group Progress' : 'Individual Progress'}
+            {isGroup ? t('progress.groupProgress') : t('progress.individualProgress')}
           </h2>
           <button
             onClick={onClose}
             disabled={saving}
             className="text-slate-400 dark:text-gray-500 hover:text-slate-600 dark:hover:text-gray-300 text-xl leading-none disabled:opacity-50"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             ×
           </button>
@@ -386,7 +388,7 @@ export function ProgressLogModal({
                             type="text"
                             value={entries[c.id]?.nextUp ?? ''}
                             onChange={(e) => updateEntry(c.id, 'nextUp', e.target.value)}
-                            placeholder="Next up — e.g., Unit 3C, p.49-52"
+                            placeholder={t('progress.nextUpPlaceholder')}
                             className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                           />
                         </div>
@@ -451,7 +453,7 @@ export function ProgressLogModal({
                 aria-expanded={absenceOpen}
               >
                 <span>Absent students ({Object.values(absences).filter((entry) => entry.absent).length})</span>
-                <span className="text-xs font-normal">{absenceOpen ? 'Hide' : 'Review'}</span>
+                <span className="text-xs font-normal">{absenceOpen ? t('progress.hide') : t('progress.review')}</span>
               </button>
               {absenceOpen && (
                 <div className="space-y-2 border-t border-amber-200/70 px-3 py-3 dark:border-amber-800/40">
@@ -495,7 +497,7 @@ export function ProgressLogModal({
           {isCatchUp &&
             students.find((student) => student.id === session.studentId)?.catchUpTrackingEnabled && (
               <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 p-3 dark:border-amber-800/40 dark:bg-amber-900/10">
-                <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-300">Missed material</h3>
+                <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-300">{t('progress.missedMaterial')}</h3>
                 {pendingMaterials.length === 0 ? (
                   <p className="mt-1 text-xs text-slate-500 dark:text-gray-400">
                     No catch-up reminders are waiting for this student.
@@ -551,7 +553,7 @@ export function ProgressLogModal({
               className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
               disabled={saving || (multiMode ? !multiCanSubmit : !curriculumId || !covered.trim())}
             >
-              {saving ? 'Saving…' : 'Save Progress'}
+              {saving ? 'Saving…' : t('progress.saveProgress')}
             </Button>
             <Button
               type="button"

@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 // src/components/StudentDetailView.tsx
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -33,17 +34,10 @@ import type {
   CurriculumStatus,
 } from '../types';
 
-const TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'learning', label: 'Learning' },
-  { key: 'schedule', label: 'Schedule' },
-  { key: 'billing', label: 'Billing' },
-] as const;
-
 type CurriculumFilter = 'active' | 'paused' | 'completed' | 'all';
 type ScheduleView = 'upcoming' | 'history';
 
-type Tab = (typeof TABS)[number]['key'];
+type Tab = 'overview' | 'learning' | 'schedule' | 'billing';
 
 function prepaidNoteDetail(notes: string | null | undefined): string {
   if (!notes) return '';
@@ -74,7 +68,9 @@ const COLOR_OPTIONS = [
   '#64748b',
 ];
 
-const PAYMENT_METHODS = ['WeChat', 'Alipay', 'Cash', 'Bank Transfer', 'Other'];
+function getPaymentMethods(t: ReturnType<typeof useI18n>['t']): string[] {
+  return [t('detail.payWechat'), t('detail.payAlipay'), t('detail.payCash'), t('detail.payBankTransfer'), t('detail.payOther')];
+}
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return '';
@@ -100,7 +96,7 @@ function getEnrollmentRate(enrollment: Enrollment, student: Student): number {
   return enrollment.customRate ?? student.defaultRate ?? 0;
 }
 
-function statusBadge(status: Session['status']) {
+function statusBadge(status: Session['status'], t: ReturnType<typeof useI18n>['t']) {
   const styles: Record<Session['status'], string> = {
     scheduled: 'bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-300',
     completed: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300',
@@ -110,21 +106,29 @@ function statusBadge(status: Session['status']) {
   };
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${styles[status]}`}>
-      {status}
+      {status === 'holiday' ? t('common.holiday') : t(`common.${status}` as Parameters<typeof t>[0])}
     </span>
   );
 }
 
-function paymentTypeLabel(type: Enrollment['paymentType']) {
+function paymentTypeLabel(type: Enrollment['paymentType'], t: ReturnType<typeof useI18n>['t']) {
   const labels: Record<Enrollment['paymentType'], string> = {
-    prepaid: 'Prepaid',
-    monthly_advance: 'Monthly Advance',
-    on_completion: 'On Completion',
+    prepaid: t('detail.typePrepaid'),
+    monthly_advance: t('detail.typeMonthlyAdvance'),
+    on_completion: t('detail.typeOnCompletion'),
   };
   return labels[type];
 }
 
 export function StudentDetailView() {
+  const { t } = useI18n();
+  const tabs = [
+    { key: 'overview' as Tab, label: t('detail.tabOverview') },
+    { key: 'learning' as Tab, label: t('detail.tabLearning') },
+    { key: 'schedule' as Tab, label: t('detail.tabSchedule') },
+    { key: 'billing' as Tab, label: t('detail.tabBilling') },
+  ];
+  const paymentMethods = getPaymentMethods(t);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
@@ -176,7 +180,7 @@ export function StudentDetailView() {
   const [paymentEnrollmentId, setPaymentEnrollmentId] = useState('');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState(todayStr());
-  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_METHODS[0]);
+  const [paymentMethod, setPaymentMethod] = useState(paymentMethods[0]);
   const [paymentNotes, setPaymentNotes] = useState('');
 
   // Prepaid top-up state
@@ -257,7 +261,7 @@ export function StudentDetailView() {
   }, [id, fetchStudentCurricula, fetchLessonLogs, fetchPendingByStudent]);
 
   const getCurriculumTitle = (curriculumId: string): string =>
-    curricula.find((c) => c.id === curriculumId)?.title ?? 'Unknown curriculum';
+    curricula.find((c) => c.id === curriculumId)?.title ?? t('detail.unknownCurriculum');
 
   const studentCurriculaForStudent = useMemo(
     () => studentCurricula.filter((link) => link.studentId === id),
@@ -293,17 +297,17 @@ export function StudentDetailView() {
     classId ? classes.find((c) => c.id === classId) : undefined;
 
   const getSessionLabel = (session: Session): string => {
-    if (session.classId) return getClass(session.classId)?.name ?? 'Class';
-    return 'Individual';
+    if (session.classId) return getClass(session.classId)?.name ?? t('detail.class');
+    return t('detail.individual');
   };
 
   const handleUpdateStudent = async (updates: Partial<Student>) => {
     if (!student) return;
     try {
       await updateStudent(student.id, updates);
-      toast.success('Student updated');
+      toast.success(t('detail.studentUpdated'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update student');
+      toast.error(err instanceof Error ? err.message : t('detail.failedUpdateStudent'));
     }
   };
 
@@ -316,7 +320,7 @@ export function StudentDetailView() {
       toast.success(archived ? `${student.name} archived` : `${student.name} restored`);
       if (archived) navigate('/students');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update student');
+      toast.error(err instanceof Error ? err.message : t('detail.failedUpdateStudent'));
     } finally {
       setStudentActionPending(false);
     }
@@ -337,7 +341,7 @@ export function StudentDetailView() {
       toast.success(`${student.name} deleted`);
       navigate('/students');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete student');
+      toast.error(err instanceof Error ? err.message : t('detail.failedDeleteStudent'));
     } finally {
       setStudentActionPending(false);
     }
@@ -347,7 +351,7 @@ export function StudentDetailView() {
     setPaymentEnrollmentId(enrollmentId || studentEnrollments[0]?.id || '');
     setPaymentAmount('');
     setPaymentDate(todayStr());
-    setPaymentMethod(PAYMENT_METHODS[0]);
+    setPaymentMethod(paymentMethods[0]);
     setPaymentNotes('');
     setPaymentModalOpen(true);
   };
@@ -358,7 +362,7 @@ export function StudentDetailView() {
 
     const amount = parseFloat(paymentAmount);
     if (isNaN(amount) || amount <= 0) {
-      toast.error('Please enter a valid amount');
+      toast.error(t('detail.invalidAmount'));
       return;
     }
 
@@ -372,10 +376,10 @@ export function StudentDetailView() {
         notes: paymentNotes.trim(),
       });
 
-      toast.success('Payment recorded');
+      toast.success(t('detail.paymentRecorded'));
       setPaymentModalOpen(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to record payment');
+      toast.error(err instanceof Error ? err.message : t('detail.failedRecordPayment'));
     }
   };
 
@@ -383,7 +387,7 @@ export function StudentDetailView() {
     if (!student) return;
     const amount = parseFloat(topUpAmount);
     if (isNaN(amount) || amount <= 0) {
-      toast.error('Enter a valid top-up amount');
+      toast.error(t('detail.invalidTopUp'));
       return;
     }
 
@@ -396,7 +400,7 @@ export function StudentDetailView() {
         studentId: student.id,
         amount,
         paymentDate: todayStr(),
-        paymentMethod: 'Other',
+        paymentMethod: t('detail.payOther'),
         notes: PREPAID_TOP_UP_NOTE,
       });
       await syncStudentLowBalanceReminder({ ...student, prepaidBalance: newBalance }, newBalance);
@@ -404,7 +408,7 @@ export function StudentDetailView() {
       toast.success(`Prepaid balance topped up by ${formatMoney(amount, currency)}`);
       await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to top up prepaid balance');
+      toast.error(err instanceof Error ? err.message : t('detail.failedTopUp'));
     } finally {
       setTopUpPending(false);
     }
@@ -421,7 +425,7 @@ export function StudentDetailView() {
     if (!student) return;
     const nextBalance = Number(newBalance);
     if (newBalance.trim() === '' || !Number.isFinite(nextBalance) || nextBalance < 0) {
-      toast.error('Enter a valid balance of zero or more');
+      toast.error(t('detail.invalidBalance'));
       return;
     }
 
@@ -438,14 +442,14 @@ export function StudentDetailView() {
         delta,
         adjustmentReason.trim() || undefined
       );
-      if (!applied) throw new Error('Failed to record the prepaid balance correction');
+      if (!applied) throw new Error(t('detail.failedBalanceCorrection'));
       await fetchStudents();
       await syncStudentLowBalanceReminder({ ...student, prepaidBalance: nextBalance }, nextBalance);
       await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
       setBalanceEditorOpen(false);
       toast.success(`Balance set to ${formatCurrency(nextBalance)}`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update prepaid balance');
+      toast.error(err instanceof Error ? err.message : t('detail.failedUpdateBalance'));
     } finally {
       setBalanceSaving(false);
     }
@@ -466,9 +470,9 @@ export function StudentDetailView() {
       await updateStudent(student.id, { prepaidBalance: null, prepaidThreshold: null });
       await clearStudentLowBalanceReminder(student.id);
       setBalanceEditorOpen(false);
-      toast.success('Prepaid tracking removed');
+      toast.success(t('detail.trackingRemoved'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to remove prepaid tracking');
+      toast.error(err instanceof Error ? err.message : t('detail.failedRemoveTracking'));
     } finally {
       setBalanceSaving(false);
     }
@@ -485,7 +489,7 @@ export function StudentDetailView() {
     if (!student || !editingPayment) return;
     const amount = Number(paymentEditAmount);
     if (!Number.isFinite(amount) || amount === 0) {
-      toast.error('Enter a non-zero amount');
+      toast.error(t('detail.nonZeroAmount'));
       return;
     }
     if (!paymentEditDate) {
@@ -495,7 +499,7 @@ export function StudentDetailView() {
 
     const isAdjustment = editingPayment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE);
     if (!isAdjustment && amount <= 0) {
-      toast.error('Top-up amount must be greater than zero');
+      toast.error(t('detail.topUpPositive'));
       return;
     }
 
@@ -523,9 +527,9 @@ export function StudentDetailView() {
       await syncStudentLowBalanceReminder({ ...student, prepaidBalance: nextBalance }, nextBalance);
       await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
       setEditingPayment(null);
-      toast.success('Prepaid history entry updated');
+      toast.success(t('detail.historyUpdated'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update history entry');
+      toast.error(err instanceof Error ? err.message : t('detail.failedUpdateHistory'));
     } finally {
       setPaymentSaving(false);
     }
@@ -552,9 +556,9 @@ export function StudentDetailView() {
       await updateStudent(student.id, { prepaidBalance: nextBalance });
       await syncStudentLowBalanceReminder({ ...student, prepaidBalance: nextBalance }, nextBalance);
       await fetchPayments(enrollmentIds.length > 0 ? enrollmentIds : undefined, student.id);
-      toast.success('Prepaid history entry deleted');
+      toast.success(t('detail.historyDeleted'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete history entry');
+      toast.error(err instanceof Error ? err.message : t('detail.failedDeleteHistory'));
     } finally {
       setPaymentSaving(false);
     }
@@ -578,8 +582,8 @@ export function StudentDetailView() {
         date: payment.paymentDate,
         amount: payment.amount,
         label: payment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE)
-          ? 'Adjustment'
-          : 'Top-up',
+          ? t('detail.adjustment')
+          : t('detail.topUpLabel'),
         detail: prepaidNoteDetail(payment.notes),
         payment,
       }));
@@ -595,12 +599,12 @@ export function StudentDetailView() {
         id: session.id,
         date: session.actualDate ?? session.plannedDate,
         amount: -(session.totalCharge ?? 0),
-        label: 'Session deduction',
+        label: t('detail.sessionDeduction'),
         detail: '',
         payment: undefined as Payment | undefined,
       }));
     return [...paymentEntries, ...deductionEntries].sort((a, b) => b.date.localeCompare(a.date));
-  }, [student, payments, studentSessions]);
+  }, [student, payments, studentSessions, t]);
 
   // 1-on-1 payments link via student_id with no enrollment. Wallet movements
   // are shown in the prepaid ledger instead of here.
@@ -652,7 +656,7 @@ export function StudentDetailView() {
   const handleAssignSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCurriculum && !assignCurriculumId) {
-      toast.error('Please pick a curriculum');
+      toast.error(t('detail.pickCurriculum'));
       return;
     }
     try {
@@ -662,12 +666,12 @@ export function StudentDetailView() {
           nextUp: assignNextUp.trim() || undefined,
           status: assignStatus,
         });
-        toast.success('Curriculum updated');
+        toast.success(t('detail.curriculumUpdated'));
       } else {
         let curriculumId = assignCurriculumId;
         if (assignCurriculumId === NEW_CURRICULUM_VALUE) {
           if (!newCurriculumTitle.trim()) {
-            toast.error('Please enter a curriculum title');
+            toast.error(t('detail.enterCurriculumTitle'));
             return;
           }
           const existing = curricula.find(
@@ -691,12 +695,12 @@ export function StudentDetailView() {
           nextUp: assignNextUp.trim() || undefined,
           status: assignStatus,
         });
-        toast.success('Curriculum assigned');
+        toast.success(t('detail.curriculumAssigned'));
       }
       setAssignModalOpen(false);
       await fetchStudentCurricula(student!.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save curriculum');
+      toast.error(err instanceof Error ? err.message : t('detail.failedSaveCurriculum'));
     }
   };
 
@@ -704,9 +708,9 @@ export function StudentDetailView() {
     try {
       await updateSession(sessionId, updates);
       await fetchEnrollments();
-      toast.success('Session updated');
+      toast.success(t('detail.sessionUpdated'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update session');
+      toast.error(err instanceof Error ? err.message : t('detail.failedUpdateSession'));
     }
   };
 
@@ -720,18 +724,18 @@ export function StudentDetailView() {
         await addSession(item);
       }
       await fetchEnrollments();
-      toast.success(items.length > 1 ? `${items.length} sessions created` : 'Session created');
+      toast.success(items.length > 1 ? `${items.length} sessions created` : t('detail.sessionCreated'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to create session');
+      toast.error(err instanceof Error ? err.message : t('detail.failedCreateSession'));
     }
   };
 
   const handleSessionDelete = async (sessionId: string) => {
     try {
       await deleteSession(sessionId);
-      toast.success('Session deleted');
+      toast.success(t('detail.sessionDeleted'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to delete session');
+      toast.error(err instanceof Error ? err.message : t('detail.failedDeleteSession'));
     }
   };
 
@@ -746,7 +750,7 @@ export function StudentDetailView() {
   if (!student) {
     return (
       <div className="flex flex-col items-center justify-center h-64 gap-4">
-        <div className="text-slate-500 dark:text-gray-400">Student not found</div>
+        <div className="text-slate-500 dark:text-gray-400">{t('detail.studentNotFound')}</div>
         <button
           onClick={() => navigate('/students')}
           className="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
@@ -783,7 +787,7 @@ export function StudentDetailView() {
                 onClick={() => setShowColorPicker((value) => !value)}
                 className="w-10 h-10 rounded-full border-2 border-white dark:border-gray-800 shadow-sm ring-2 ring-slate-200 dark:ring-gray-600"
                 style={{ backgroundColor: student.color || '#6366f1' }}
-                aria-label="Change color"
+                aria-label={t('detail.changeColor')}
               />
               {showColorPicker && (
                 <div className="absolute top-12 left-0 z-20 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-slate-200 dark:border-gray-700 p-2 flex flex-wrap gap-2 w-40">
@@ -811,7 +815,7 @@ export function StudentDetailView() {
                   value={nameDraft}
                   onChange={(event) => setNameDraft(event.target.value)}
                   className="text-2xl font-bold text-slate-900 dark:text-gray-100 bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-gray-600 focus:border-[var(--accent)] focus:outline-none px-1 min-w-0"
-                  aria-label="Student name"
+                  aria-label={t('detail.studentName')}
                 />
                 {nameDraft.trim() && nameDraft.trim() !== student.name && (
                   <>
@@ -834,8 +838,8 @@ export function StudentDetailView() {
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-gray-400">
                 {student.familyGroup && <span>Family: {student.familyGroup}</span>}
-                {student.isGroupOnly && <span>Group-class student</span>}
-                {isPrepaidTracked && <span>Prepaid wallet</span>}
+                {student.isGroupOnly && <span>{t('detail.groupClassStudent')}</span>}
+                {isPrepaidTracked && <span>{t('detail.prepaidWallet')}</span>}
                 <span>Rate: {formatCurrency(student.defaultRate)}/hr</span>
               </div>
             </div>
@@ -865,7 +869,7 @@ export function StudentDetailView() {
             disabled={studentActionPending}
             className="rounded-lg border border-slate-300 dark:border-gray-600 px-3 py-2 text-sm font-medium text-slate-700 dark:text-gray-200 hover:bg-slate-50 dark:hover:bg-gray-700 disabled:opacity-50"
           >
-            {student.archivedAt ? 'Restore' : 'Archive'}
+            {student.archivedAt ? t('detail.restore') : t('detail.archive')}
           </button>
           <button
             type="button"
@@ -880,7 +884,7 @@ export function StudentDetailView() {
 
       <div className="rounded-xl border border-slate-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-2">
         <div className="flex gap-2 overflow-x-auto whitespace-nowrap pb-1">
-          {TABS.map((tab) => (
+          {tabs.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
@@ -900,10 +904,10 @@ export function StudentDetailView() {
       {visibleTab === 'overview' && (
         <div className="space-y-6">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">Profile</h2>
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">{t('detail.profile')}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Contact</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.contact')}</label>
                 <input
                   type="text"
                   defaultValue={student.contact}
@@ -912,7 +916,7 @@ export function StudentDetailView() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Default Rate</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.defaultRate')}</label>
                 <input
                   type="number"
                   step="0.01"
@@ -926,7 +930,7 @@ export function StudentDetailView() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Timezone</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.timezone')}</label>
                 <input
                   type="text"
                   defaultValue={student.timezone}
@@ -935,7 +939,7 @@ export function StudentDetailView() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Notes</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.notes')}</label>
                 <input
                   type="text"
                   defaultValue={student.notes}
@@ -947,9 +951,9 @@ export function StudentDetailView() {
           </div>
 
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">Enrollments</h2>
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">{t('detail.enrollments')}</h2>
             {studentEnrollments.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-gray-400">No enrollments yet.</p>
+              <p className="text-sm text-slate-500 dark:text-gray-400">{t('detail.noEnrollments')}</p>
             ) : (
               <div className="space-y-4">
                 {studentEnrollments.map((enrollment) => {
@@ -961,9 +965,9 @@ export function StudentDetailView() {
                       className="border border-slate-200 dark:border-gray-700 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
                     >
                       <div>
-                        <div className="font-medium text-slate-900 dark:text-gray-100">{cls?.name || 'Unknown class'}</div>
+                        <div className="font-medium text-slate-900 dark:text-gray-100">{cls?.name || t('detail.unknownClass')}</div>
                         <div className="text-sm text-slate-500 dark:text-gray-400 mt-1">
-                          {paymentTypeLabel(enrollment.paymentType)} • Rate: {formatCurrency(rate)}
+                          {paymentTypeLabel(enrollment.paymentType, t)} • {t('detail.rateLabel')} {formatCurrency(rate)}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -994,7 +998,7 @@ export function StudentDetailView() {
 
           {upcomingSessions.length > 0 && (
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">Up Next</h2>
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">{t('detail.upNext')}</h2>
               <div className="space-y-3">
                 {upcomingSessions.slice(0, 3).map((session) => (
                   <button
@@ -1006,7 +1010,7 @@ export function StudentDetailView() {
                       <div className="font-medium text-slate-900 dark:text-gray-100">
                         {formatDate(session.plannedDate)} {session.plannedTime}
                       </div>
-                      {statusBadge(session.status)}
+                      {statusBadge(session.status, t)}
                     </div>
                     <div className="text-sm text-slate-500 dark:text-gray-400 mt-1">
                       {getSessionLabel(session)} • {session.durationMinutes}m
@@ -1025,13 +1029,13 @@ export function StudentDetailView() {
           <div className="rounded-2xl border border-amber-200/80 dark:border-amber-800/40 bg-gradient-to-br from-amber-50 via-white to-white dark:from-amber-900/20 dark:via-gray-800 dark:to-gray-800 p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-white">Catch-up reminders</h2>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">{t('detail.catchUpReminders')}</h2>
                 <p className="mt-1 max-w-xl text-xs text-slate-600 dark:text-gray-400">
-                  When enabled, absences from group classes create editable reminders here and on that student&apos;s make-up sessions. Turning this off keeps existing reminders saved but hides the prompts.
+                  {t('detail.catchUpHint')}
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
-                <span className="sr-only">Enable catch-up reminders</span>
+                <span className="sr-only">{t('detail.enableCatchUp')}</span>
                 <input
                   type="checkbox"
                   checked={Boolean(student?.catchUpTrackingEnabled)}
@@ -1059,7 +1063,7 @@ export function StudentDetailView() {
                       >
                         <p className="text-sm text-slate-800 dark:text-gray-100">{item.material}</p>
                         <p className="mt-1 text-[11px] text-slate-500 dark:text-gray-400">
-                          {item.classId ? classes.find((c) => c.id === item.classId)?.name ?? 'Group class' : 'Group class'}
+                          {item.classId ? classes.find((c) => c.id === item.classId)?.name ?? t('detail.groupClass') : t('detail.groupClass')}
                           {item.sourceDate && ` · ${formatDate(item.sourceDate)}`}
                           {item.curriculumId && ` · ${getCurriculumTitle(item.curriculumId)}`}
                         </p>
@@ -1073,7 +1077,7 @@ export function StudentDetailView() {
 
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Learning</h2>
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{t('detail.tabLearning')}</h2>
               <button
                 onClick={openAssignModal}
                 className="bg-[var(--accent)] hover:opacity-90 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition-opacity"
@@ -1125,7 +1129,7 @@ export function StudentDetailView() {
                         </span>
                       </div>
                       <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
-                        Group · {getClass(cc.classId)?.name ?? 'Class'}
+                        Group · {getClass(cc.classId)?.name ?? t('detail.class')}
                       </span>
                     </div>
                     <div className="text-sm text-slate-600 dark:text-gray-300 mt-1">
@@ -1173,9 +1177,9 @@ export function StudentDetailView() {
           </div>
 
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">Recent Lesson Logs</h2>
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-4">{t('detail.recentLogs')}</h2>
             {recentLessonLogs.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-gray-400">No progress logged yet.</p>
+              <p className="text-sm text-slate-500 dark:text-gray-400">{t('detail.noProgressLogged')}</p>
             ) : (
               <ul className="space-y-2">
                 {recentLessonLogs.map((log) => (
@@ -1199,7 +1203,7 @@ export function StudentDetailView() {
                           : 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'
                       }`}
                     >
-                      {log.progressType === 'group' ? 'Group' : 'Individual'}
+                      {log.progressType === 'group' ? t('detail.group') : t('detail.individual')}
                     </span>
                   </li>
                 ))}
@@ -1213,7 +1217,7 @@ export function StudentDetailView() {
       {visibleTab === 'schedule' && (
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Schedule</h2>
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{t('detail.tabSchedule')}</h2>
             <button
               onClick={() => openSessionModal()}
               className="bg-[var(--accent)] hover:opacity-90 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition-opacity"
@@ -1258,18 +1262,18 @@ export function StudentDetailView() {
           </div>
 
           {scheduleSessions.length === 0 ? (
-            <p className="text-slate-500 dark:text-gray-400 text-sm">No sessions match these filters.</p>
+            <p className="text-slate-500 dark:text-gray-400 text-sm">{t('detail.noMatchingSessions')}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full text-sm">
                 <thead className="bg-slate-50 dark:bg-gray-900/50 text-slate-600 dark:text-gray-400">
                   <tr>
-                    <th className="px-4 py-2 text-left font-medium">Date</th>
-                    <th className="px-4 py-2 text-left font-medium">Time</th>
-                    <th className="px-4 py-2 text-left font-medium">Class</th>
-                    <th className="px-4 py-2 text-left font-medium">Duration</th>
-                    <th className="px-4 py-2 text-left font-medium">Status</th>
-                    <th className="px-4 py-2 text-right font-medium">Charge</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('common.date')}</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('common.time')}</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('detail.class')}</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('common.duration')}</th>
+                    <th className="px-4 py-2 text-left font-medium">{t('common.status')}</th>
+                    <th className="px-4 py-2 text-right font-medium">{t('detail.charge')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-gray-700 text-slate-900 dark:text-gray-100">
@@ -1283,7 +1287,7 @@ export function StudentDetailView() {
                       <td className="px-4 py-3 whitespace-nowrap">{session.plannedTime}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{getSessionLabel(session)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{session.durationMinutes}m</td>
-                      <td className="px-4 py-3 whitespace-nowrap">{statusBadge(session.status)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">{statusBadge(session.status, t)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-right">
                         {session.totalCharge != null ? formatCurrency(session.totalCharge) : '-'}
                       </td>
@@ -1303,7 +1307,7 @@ export function StudentDetailView() {
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Prepaid Balance</h2>
+                <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{t('detail.prepaidBalance')}</h2>
                 <p
                   className={`text-3xl font-bold mt-2 ${
                     (student.prepaidBalance ?? 0) <= prepaidThreshold
@@ -1314,13 +1318,16 @@ export function StudentDetailView() {
                   {formatMoney(student.prepaidBalance ?? 0, currency)}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">
-                  Alert threshold: {formatMoney(prepaidThreshold, currency)}
-                  {student.prepaidThreshold == null && ' (global default)'}
+                  {t('detail.alertThreshold')} {formatMoney(prepaidThreshold, currency)}
+                  {student.prepaidThreshold == null && ` ${t('detail.globalDefault')}`}
                 </p>
                 <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">
                   {sessionsRemaining == null
-                    ? 'Set an hourly rate to see sessions remaining.'
-                    : `≈ ${sessionsRemaining} ${sessionsRemaining === 1 ? 'session' : 'sessions'} remaining at ${formatCurrency(prepaidRate)}/hr`}
+                    ? t('detail.setRateHint')
+                    : t(sessionsRemaining === 1 ? 'detail.sessionsRemainingOne' : 'detail.sessionsRemainingMany', {
+                        count: sessionsRemaining,
+                        rate: formatCurrency(prepaidRate),
+                      })}
                 </p>
               </div>
               <div className="flex flex-col gap-2">
@@ -1331,7 +1338,7 @@ export function StudentDetailView() {
                     step="0.01"
                     value={topUpAmount}
                     onChange={(e) => setTopUpAmount(e.target.value)}
-                    placeholder={`Amount (${currency})`}
+                    placeholder={t('detail.amountCurrency', { currency })}
                     className="w-full sm:w-36 rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-sm dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                   <button
@@ -1340,7 +1347,7 @@ export function StudentDetailView() {
                     disabled={topUpPending}
                     className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
                   >
-                    {topUpPending ? 'Saving…' : '+ Top up'}
+                    {topUpPending ? t('common.saving') : t('detail.topUp')}
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-2 sm:justify-end">
@@ -1364,9 +1371,9 @@ export function StudentDetailView() {
           </div>
 
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-3">History</h2>
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100 mb-3">{t('detail.history')}</h2>
             {prepaidHistory.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-gray-400">No top-ups or deductions yet.</p>
+              <p className="text-sm text-slate-500 dark:text-gray-400">{t('detail.noTopUps')}</p>
             ) : (
               <ul className="divide-y divide-slate-200 dark:divide-gray-700">
                 {prepaidHistory.map((entry) => (
@@ -1441,9 +1448,9 @@ export function StudentDetailView() {
               <div key={enrollment.id} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h3 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{cls?.name || 'Unknown class'}</h3>
+                    <h3 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{cls?.name || t('detail.unknownClass')}</h3>
                     <div className="text-sm text-slate-500 dark:text-gray-400">
-                      {paymentTypeLabel(enrollment.paymentType)} • Rate: {formatCurrency(rate)}
+                      {paymentTypeLabel(enrollment.paymentType, t)} • {t('detail.rateLabel')} {formatCurrency(rate)}
                     </div>
                   </div>
                   <button
@@ -1457,11 +1464,11 @@ export function StudentDetailView() {
                 {enrollment.paymentType === 'monthly_advance' && (
                   <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <div className="text-sm text-slate-500 dark:text-gray-400">Monthly Rate</div>
+                      <div className="text-sm text-slate-500 dark:text-gray-400">{t('detail.monthlyRate')}</div>
                       <div className="text-xl font-semibold text-slate-900 dark:text-gray-100">{formatCurrency(rate)}</div>
                     </div>
                     <div>
-                      <div className="text-sm text-slate-500 dark:text-gray-400">Next Due</div>
+                      <div className="text-sm text-slate-500 dark:text-gray-400">{t('detail.nextDue')}</div>
                       <div className="text-xl font-semibold text-slate-900 dark:text-gray-100">
                         {enrollmentPayments.length > 0
                           ? formatDate(addOneMonth(enrollmentPayments[0].paymentDate))
@@ -1473,25 +1480,25 @@ export function StudentDetailView() {
 
                 {enrollment.paymentType === 'on_completion' && (
                   <div className="mb-4">
-                    <div className="text-sm text-slate-500 dark:text-gray-400">Total Owed (completed sessions)</div>
+                    <div className="text-sm text-slate-500 dark:text-gray-400">{t('detail.totalOwed')}</div>
                     <div className={`text-3xl font-bold ${owed > 0 ? 'text-amber-600' : 'text-slate-900 dark:text-gray-100'}`}>
                       {formatCurrency(Math.max(0, owed))}
                     </div>
                   </div>
                 )}
 
-                <h4 className="text-sm font-semibold text-slate-700 dark:text-gray-300 mb-2">Payment History</h4>
+                <h4 className="text-sm font-semibold text-slate-700 dark:text-gray-300 mb-2">{t('detail.paymentHistory')}</h4>
                 {enrollmentPayments.length === 0 ? (
-                  <p className="text-sm text-slate-500 dark:text-gray-400">No payments recorded.</p>
+                  <p className="text-sm text-slate-500 dark:text-gray-400">{t('detail.noPayments')}</p>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="min-w-full text-sm">
                       <thead className="bg-slate-50 dark:bg-gray-900/50 text-slate-600 dark:text-gray-400">
                         <tr>
-                          <th className="px-3 py-2 text-left font-medium">Date</th>
-                          <th className="px-3 py-2 text-left font-medium">Method</th>
-                          <th className="px-3 py-2 text-left font-medium">Notes</th>
-                          <th className="px-3 py-2 text-right font-medium">Amount</th>
+                          <th className="px-3 py-2 text-left font-medium">{t('common.date')}</th>
+                          <th className="px-3 py-2 text-left font-medium">{t('detail.method')}</th>
+                          <th className="px-3 py-2 text-left font-medium">{t('common.notes')}</th>
+                          <th className="px-3 py-2 text-right font-medium">{t('detail.amount')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-gray-700 text-slate-900 dark:text-gray-100">
@@ -1518,16 +1525,16 @@ export function StudentDetailView() {
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
               <div className="mb-4">
                 <h3 className="text-lg font-semibold text-slate-800 dark:text-gray-100">1-on-1 Payments</h3>
-                <div className="text-sm text-slate-500 dark:text-gray-400">Not tied to a group class</div>
+                <div className="text-sm text-slate-500 dark:text-gray-400">{t('detail.notTiedToGroup')}</div>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead className="bg-slate-50 dark:bg-gray-900/50 text-slate-600 dark:text-gray-400">
                     <tr>
-                      <th className="px-3 py-2 text-left font-medium">Date</th>
-                      <th className="px-3 py-2 text-left font-medium">Method</th>
-                      <th className="px-3 py-2 text-left font-medium">Notes</th>
-                      <th className="px-3 py-2 text-right font-medium">Amount</th>
+                      <th className="px-3 py-2 text-left font-medium">{t('common.date')}</th>
+                      <th className="px-3 py-2 text-left font-medium">{t('detail.method')}</th>
+                      <th className="px-3 py-2 text-left font-medium">{t('common.notes')}</th>
+                      <th className="px-3 py-2 text-right font-medium">{t('detail.amount')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-gray-700 text-slate-900 dark:text-gray-100">
@@ -1549,7 +1556,7 @@ export function StudentDetailView() {
 
           {studentEnrollments.length === 0 && soloPayments.length === 0 && (
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-slate-200 dark:border-gray-700 p-6">
-              <p className="text-sm text-slate-500 dark:text-gray-400">No payments recorded yet.</p>
+              <p className="text-sm text-slate-500 dark:text-gray-400">{t('detail.noPaymentsYet')}</p>
             </div>
           )}
         </div>
@@ -1561,19 +1568,19 @@ export function StudentDetailView() {
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg w-full max-w-md">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
-                {editingCurriculum ? 'Edit Curriculum' : 'Assign Curriculum'}
+                {editingCurriculum ? t('detail.editCurriculum') : t('detail.assignCurriculum')}
               </h2>
               <button
                 onClick={() => setAssignModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 text-xl leading-none"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 ×
               </button>
             </div>
             <form onSubmit={handleAssignSubmit} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Curriculum</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.curriculum')}</label>
                 {editingCurriculum ? (
                   <div className="w-full rounded-lg border border-slate-200 dark:border-gray-600 bg-slate-50 dark:bg-gray-900/50 px-3 py-2 text-sm text-slate-700 dark:text-gray-300">
                     {getCurriculumTitle(editingCurriculum.curriculumId)}
@@ -1598,18 +1605,18 @@ export function StudentDetailView() {
               {!editingCurriculum && assignCurriculumId === NEW_CURRICULUM_VALUE && (
                 <>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Title</label>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.title')}</label>
                     <input
                       type="text"
                       value={newCurriculumTitle}
                       onChange={(e) => setNewCurriculumTitle(e.target.value)}
-                      placeholder="e.g. IELTS Speaking Booster"
+                      placeholder={t('detail.curriculumTitlePlaceholder')}
                       className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-slate-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       required
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Subject</label>
+                    <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.subject')}</label>
                     <input
                       type="text"
                       value={newCurriculumSubject}
@@ -1621,7 +1628,7 @@ export function StudentDetailView() {
                 </>
               )}
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Current Position</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.currentPosition')}</label>
                 <input
                   type="text"
                   value={assignCurrentPosition}
@@ -1631,7 +1638,7 @@ export function StudentDetailView() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Next Up</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.nextUp')}</label>
                 <input
                   type="text"
                   value={assignNextUp}
@@ -1641,15 +1648,15 @@ export function StudentDetailView() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Status</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.status')}</label>
                 <select
                   value={assignStatus}
                   onChange={(e) => setAssignStatus(e.target.value as CurriculumStatus)}
                   className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-slate-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="active">Active</option>
-                  <option value="paused">Paused</option>
-                  <option value="completed">Completed</option>
+                  <option value="active">{t('detail.active')}</option>
+                  <option value="paused">{t('detail.paused')}</option>
+                  <option value="completed">{t('common.completed')}</option>
                 </select>
               </div>
               <div className="flex gap-3 pt-2">
@@ -1657,7 +1664,7 @@ export function StudentDetailView() {
                   type="submit"
                   className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
                 >
-                  {editingCurriculum ? 'Save Changes' : 'Assign'}
+                  {editingCurriculum ? t('common.saveChanges') : t('detail.assign')}
                 </button>
                 <button
                   type="button"
@@ -1677,18 +1684,18 @@ export function StudentDetailView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg w-full max-w-md">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">Record Payment</h2>
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">{t('detail.recordPayment')}</h2>
               <button
                 onClick={() => setPaymentModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 text-xl leading-none"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 ×
               </button>
             </div>
             <form onSubmit={handleAddPayment} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Enrollment</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.enrollment')}</label>
                 <select
                   value={paymentEnrollmentId}
                   onChange={(e) => setPaymentEnrollmentId(e.target.value)}
@@ -1699,14 +1706,14 @@ export function StudentDetailView() {
                     const cls = getClass(en.classId);
                     return (
                       <option key={en.id} value={en.id}>
-                        {cls?.name || 'Unknown class'} ({paymentTypeLabel(en.paymentType)})
+                        {cls?.name || t('detail.unknownClass')} ({paymentTypeLabel(en.paymentType, t)})
                       </option>
                     );
                   })}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Amount</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.amount')}</label>
                 <input
                   type="number"
                   step="0.01"
@@ -1718,7 +1725,7 @@ export function StudentDetailView() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Payment Date</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.paymentDate')}</label>
                 <input
                   type="date"
                   value={paymentDate}
@@ -1728,13 +1735,13 @@ export function StudentDetailView() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Method</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('detail.method')}</label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  {PAYMENT_METHODS.map((m) => (
+                  {paymentMethods.map((m) => (
                     <option key={m} value={m}>
                       {m}
                     </option>
@@ -1742,7 +1749,7 @@ export function StudentDetailView() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">Notes</label>
+                <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.notes')}</label>
                 <textarea
                   value={paymentNotes}
                   onChange={(e) => setPaymentNotes(e.target.value)}
@@ -1782,7 +1789,7 @@ export function StudentDetailView() {
                 type="button"
                 onClick={() => setBalanceEditorOpen(false)}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 text-xl leading-none"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 ×
               </button>
@@ -1795,15 +1802,20 @@ export function StudentDetailView() {
               className="p-6 space-y-4"
             >
               <div className="rounded-lg bg-slate-50 dark:bg-gray-900/50 p-3 text-xs text-slate-600 dark:text-gray-300 space-y-1">
-                <p>Current balance: {formatCurrency(student.prepaidBalance ?? 0)}</p>
+                <p>{t('detail.currentBalance')} {formatCurrency(student.prepaidBalance ?? 0)}</p>
                 <p>
-                  Rate: {formatCurrency(prepaidRate)}/hr · ≈{' '}
-                  {sessionsRemaining ?? 0} {sessionsRemaining === 1 ? 'session' : 'sessions'} remaining
+                  {t('detail.rateLabel')} {formatCurrency(prepaidRate)}/hr ·{' '}
+                  {sessionsRemaining == null
+                    ? t('detail.setRateHint')
+                    : t(
+                        sessionsRemaining === 1 ? 'detail.sessionsRemainingOne' : 'detail.sessionsRemainingMany',
+                        { count: sessionsRemaining, rate: formatCurrency(prepaidRate) }
+                      )}
                 </p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">
-                  New balance ({currency})
+                  {t('detail.newBalance', { currency })}
                 </label>
                 <input
                   type="number"
@@ -1839,7 +1851,7 @@ export function StudentDetailView() {
                         }
                         className="rounded-lg border border-slate-300 dark:border-gray-600 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-gray-200 hover:border-[var(--accent)] transition-colors"
                       >
-                        −{count} {count === 1 ? 'session' : 'sessions'}
+                        {t(count === 1 ? 'detail.deductSessionsOne' : 'detail.deductSessionsMany', { count })}
                       </button>
                     ))}
                   </div>
@@ -1847,13 +1859,13 @@ export function StudentDetailView() {
               )}
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">
-                  Reason <span className="text-xs font-normal text-slate-500">(optional)</span>
+                  {t('detail.reason')} <span className="text-xs font-normal text-slate-500">{t('detail.optional')}</span>
                 </label>
                 <input
                   type="text"
                   value={adjustmentReason}
                   onChange={(event) => setAdjustmentReason(event.target.value)}
-                  placeholder="e.g. Correct classes taught before prepaid tracking"
+                  placeholder={t('detail.adjustmentPlaceholder')}
                   className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
@@ -1863,7 +1875,7 @@ export function StudentDetailView() {
                   disabled={balanceSaving}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
                 >
-                  {balanceSaving ? 'Saving…' : 'Save balance'}
+                  {balanceSaving ? t('common.saving') : t('detail.saveBalance')}
                 </button>
                 <button
                   type="button"
@@ -1884,13 +1896,13 @@ export function StudentDetailView() {
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg w-full max-w-md">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
-                Edit {editingPayment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE) ? 'Adjustment' : 'Top-up'}
+                Edit {editingPayment.notes?.startsWith(PREPAID_ADJUSTMENT_NOTE) ? t('detail.adjustment') : 'Top-up'}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditingPayment(null)}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-gray-200 text-xl leading-none"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 ×
               </button>
@@ -1935,7 +1947,7 @@ export function StudentDetailView() {
                   type="text"
                   value={paymentEditNote}
                   onChange={(event) => setPaymentEditNote(event.target.value)}
-                  placeholder="Optional detail"
+                  placeholder={t('detail.optionalDetail')}
                   className="w-full rounded-lg border border-slate-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-slate-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </div>
@@ -1945,7 +1957,7 @@ export function StudentDetailView() {
                   disabled={paymentSaving}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
                 >
-                  {paymentSaving ? 'Saving…' : 'Save entry'}
+                  {paymentSaving ? t('common.saving') : t('detail.saveEntry')}
                 </button>
                 <button
                   type="button"
