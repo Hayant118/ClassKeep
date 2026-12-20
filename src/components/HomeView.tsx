@@ -472,6 +472,7 @@ export function HomeView({
         ),
     [sessions, today, students, enrollments, classes]
   );
+  const earnedTodayLabel = formatMoney(earnedToday, currency);
 
   // Post-class summary: scheduled sessions that still need marking.
   // Past dates always qualify; today's sessions only qualify once the
@@ -1092,26 +1093,50 @@ export function HomeView({
           {isLoading ? (
             <div className="text-sm text-slate-500 dark:text-gray-500">{t('home.loadingDashboard')}</div>
           ) : (
-            <div className="flex gap-3">
-              <div className="bg-indigo-50 dark:bg-indigo-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]">
-                <div className="text-2xl font-bold text-indigo-700 dark:text-indigo-300">{todaysSessionsCount}</div>
-                <div className="text-xs text-indigo-600 dark:text-indigo-400 mt-0.5">Session{todaysSessionsCount !== 1 ? 's' : ''} today</div>
+            <div className="flex w-full flex-wrap gap-3 lg:w-auto lg:flex-nowrap lg:justify-end">
+              <div className="min-w-0 flex-1 basis-[7rem] rounded-xl bg-indigo-50 px-4 py-3 text-left dark:bg-indigo-900/30">
+                <div className="text-2xl font-bold leading-tight tabular-nums text-indigo-700 dark:text-indigo-300">
+                  {todaysSessionsCount}
+                </div>
+                <div className="mt-0.5 text-xs text-indigo-600 dark:text-indigo-400">
+                  {t(
+                    todaysSessionsCount === 1 ? 'home.sessionsToday' : 'home.sessionsTodayPlural',
+                    { count: todaysSessionsCount }
+                  )}
+                </div>
               </div>
+
               {preferences.showEarnedToday && (
                 <div
-                  className="bg-emerald-50 dark:bg-emerald-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]"
+                  className="min-w-0 flex-1 basis-[8rem] rounded-xl bg-emerald-50 px-4 py-3 text-left dark:bg-emerald-900/30"
                   title={t('home.earnedTodayHint')}
                 >
-                  <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
-                    {formatMoney(earnedToday, currency)}
+                  <div
+                    className={`break-words font-bold leading-tight tabular-nums text-emerald-700 dark:text-emerald-300 ${
+                      earnedTodayLabel.length > 12
+                        ? 'text-base'
+                        : earnedTodayLabel.length > 8
+                          ? 'text-lg'
+                          : 'text-2xl'
+                    }`}
+                  >
+                    {earnedTodayLabel}
                   </div>
-                  <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">{t('home.earnedToday')}</div>
+                  <div className="mt-0.5 text-xs text-emerald-600 dark:text-emerald-400">
+                    {t('home.earnedToday')}
+                  </div>
                 </div>
               )}
-              <div className="bg-amber-50 dark:bg-amber-900/30 rounded-xl px-4 py-3 text-center min-w-[100px]">
-                <div className="text-2xl font-bold text-amber-700 dark:text-amber-300">{pendingProposalsCount}</div>
-                <div className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
-                  Pending proposal{pendingProposalsCount !== 1 ? 's' : ''}
+
+              <div className="min-w-0 flex-1 basis-[7rem] rounded-xl bg-amber-50 px-4 py-3 text-left dark:bg-amber-900/30">
+                <div className="text-2xl font-bold leading-tight tabular-nums text-amber-700 dark:text-amber-300">
+                  {pendingProposalsCount}
+                </div>
+                <div className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                  {t(
+                    pendingProposalsCount === 1 ? 'home.pendingProposals' : 'home.pendingProposalsPlural',
+                    { count: pendingProposalsCount }
+                  )}
                 </div>
               </div>
             </div>
