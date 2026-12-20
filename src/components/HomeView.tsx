@@ -1094,7 +1094,7 @@ export function HomeView({
             <div className="text-sm text-slate-500 dark:text-gray-500">{t('home.loadingDashboard')}</div>
           ) : (
             <div className="flex w-full flex-wrap gap-3 lg:w-auto lg:flex-nowrap lg:justify-end">
-              <div className="min-w-0 flex-1 basis-[7rem] rounded-xl bg-indigo-50 px-4 py-3 text-left dark:bg-indigo-900/30">
+              <div className="min-w-0 flex-1 basis-0 rounded-xl bg-indigo-50 px-4 py-3 text-left dark:bg-indigo-900/30">
                 <div className="text-2xl font-bold leading-tight tabular-nums text-indigo-700 dark:text-indigo-300">
                   {todaysSessionsCount}
                 </div>
@@ -1108,11 +1108,11 @@ export function HomeView({
 
               {preferences.showEarnedToday && (
                 <div
-                  className="min-w-0 flex-1 basis-[8rem] rounded-xl bg-emerald-50 px-4 py-3 text-left dark:bg-emerald-900/30"
+                  className="min-w-0 flex-[2_1_0%] rounded-xl bg-emerald-50 px-4 py-3 text-left dark:bg-emerald-900/30"
                   title={t('home.earnedTodayHint')}
                 >
                   <div
-                    className={`break-words font-bold leading-tight tabular-nums text-emerald-700 dark:text-emerald-300 ${
+                    className={`break-all font-bold leading-tight tabular-nums text-emerald-700 dark:text-emerald-300 ${
                       earnedTodayLabel.length > 12
                         ? 'text-base'
                         : earnedTodayLabel.length > 8
@@ -1128,7 +1128,7 @@ export function HomeView({
                 </div>
               )}
 
-              <div className="min-w-0 flex-1 basis-[7rem] rounded-xl bg-amber-50 px-4 py-3 text-left dark:bg-amber-900/30">
+              <div className="min-w-0 flex-1 basis-0 rounded-xl bg-amber-50 px-4 py-3 text-left dark:bg-amber-900/30">
                 <div className="text-2xl font-bold leading-tight tabular-nums text-amber-700 dark:text-amber-300">
                   {pendingProposalsCount}
                 </div>
