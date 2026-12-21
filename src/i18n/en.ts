@@ -308,6 +308,8 @@ export const en = {
   'reminderText.upcoming': 'Upcoming: {name} in {minutes} min',
   'reminderText.body': '{names} — {time} ({duration} min)',
   'reminderText.today': 'Today: {count} classes',
+  'reminderText.markTaught': 'Mark this lesson: {name}',
+  'reminderText.markTaughtBody': '{names} · {date} at {time} — confirm attendance and curriculum notes.',
 
   // Student detail
   'detail.tabOverview': 'Overview',
@@ -434,6 +436,7 @@ export const en = {
   'progress.session': 'Session',
   'progress.groupProgress': 'Group Progress',
   'progress.individualProgress': 'Individual Progress',
+  'progress.editProgress': 'Edit Lesson Notes',
   'progress.nextUpPlaceholder': 'Next up — e.g., Unit 3C, p.49-52',
   'progress.hide': 'Hide',
   'progress.review': 'Review',

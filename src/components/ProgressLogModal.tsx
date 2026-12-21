@@ -1,7 +1,7 @@
 import { useI18n } from '../i18n';
 // src/components/ProgressLogModal.tsx
 import { useEffect, useMemo, useState } from 'react';
-import type { CatchUpMaterial, Class, Curriculum, Enrollment, Session, Student } from '../types';
+import type { CatchUpMaterial, Class, Curriculum, Enrollment, LessonLog, Session, Student } from '../types';
 import { useProgress } from '../hooks/useProgress';
 import { useCatchUpMaterials } from '../hooks/useCatchUpMaterials';
 import { Button } from './Button';
@@ -29,6 +29,9 @@ interface ProgressLogModalProps {
   curricula: Curriculum[];
   enrollments?: Enrollment[];
   isCatchUpOverride?: boolean;
+  /** Existing logs for this session; when provided the modal edits them. */
+  existingLogs?: LessonLog[];
+  isEditing?: boolean;
   onSave: (payloads: ProgressLogPayload[]) => Promise<void>;
 }
 
@@ -41,6 +44,8 @@ export function ProgressLogModal({
   curricula,
   enrollments = [],
   isCatchUpOverride,
+  existingLogs = [],
+  isEditing = false,
   onSave,
 }: ProgressLogModalProps) {
   const { t } = useI18n();
@@ -86,21 +91,43 @@ export function ProgressLogModal({
     }
   }, [isOpen, session.classId, session.studentId, fetchClassCurricula, fetchStudentCurricula]);
 
-  // Reset fields each time the modal opens for a (new) session.
+  // Reset fields each time the modal opens. When editing a taught lesson,
+  // prefill from its saved logs instead of starting from last session's notes.
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    setSaving(false);
+    setAbsenceOpen(false);
+    setAbsences({});
+    setCaughtUpIds(new Set());
+
+    const logs = isEditing
+      ? existingLogs.filter((log) => log.sessionId === session.id)
+      : [];
+    if (logs.length === 0) {
       setCurriculumId('');
       setCovered('');
       setNextUp('');
       setNextClassId('');
       setSelectedIds([]);
       setEntries({});
-      setAbsenceOpen(false);
-      setAbsences({});
-      setCaughtUpIds(new Set());
-      setSaving(false);
+      return;
     }
-  }, [isOpen, session.id]);
+
+    const first = logs[0];
+    setCurriculumId(first.curriculumId);
+    setCovered(first.covered);
+    setNextUp(first.nextUp ?? '');
+    setNextClassId('');
+    setSelectedIds(logs.map((log) => log.curriculumId));
+    setEntries(
+      Object.fromEntries(
+        logs.map((log) => [
+          log.curriculumId,
+          { covered: log.covered, nextUp: log.nextUp ?? '' },
+        ])
+      )
+    );
+  }, [isOpen, session.id, isEditing, existingLogs]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -325,7 +352,11 @@ export function ProgressLogModal({
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-gray-700 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
-            {isGroup ? t('progress.groupProgress') : t('progress.individualProgress')}
+            {isEditing
+              ? t('progress.editProgress')
+              : isGroup
+              ? t('progress.groupProgress')
+              : t('progress.individualProgress')}
           </h2>
           <button
             onClick={onClose}
@@ -553,7 +584,7 @@ export function ProgressLogModal({
               className="flex-1 disabled:opacity-60 disabled:cursor-not-allowed"
               disabled={saving || (multiMode ? !multiCanSubmit : !curriculumId || !covered.trim())}
             >
-              {saving ? 'Saving…' : t('progress.saveProgress')}
+              {saving ? 'Saving…' : isEditing ? t('common.saveChanges') : t('progress.saveProgress')}
             </Button>
             <Button
               type="button"
@@ -562,7 +593,7 @@ export function ProgressLogModal({
               onClick={onClose}
               disabled={saving}
             >
-              Skip
+              {isEditing ? t('common.cancel') : 'Skip'}
             </Button>
           </div>
         </form>

@@ -19,7 +19,7 @@ import type { ProgressLogPayload } from './ProgressLogModal';
 import type { Reminder, Student, StudentCurriculum, ClassCurriculum, Class, Enrollment, Session } from '../types';
 import { SessionSymbol } from '../utils/sessionSymbols';
 import { getNowInDisplayTz } from '../utils/timezone';
-import { isPreClassReminderStale } from '../utils/reminders';
+import { dismissCompletionReminder, isPreClassReminderStale } from '../utils/reminders';
 import {
   applyPrepaidSessionDeduction,
   restorePrepaidSessionDeduction,
@@ -282,6 +282,7 @@ export function HomeView({
     studentCurricula,
     lessonLogs,
     insertLessonLog,
+    updateLessonLog,
     advanceCurriculumPosition,
     addStudentCurriculum,
     updateStudentCurriculum,
@@ -294,6 +295,14 @@ export function HomeView({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [progressSession, setProgressSession] = useState<Session | undefined>();
   const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
+  const [isEditingProgress, setIsEditingProgress] = useState(false);
+  const progressExistingLogs = useMemo(
+    () =>
+      progressSession
+        ? lessonLogs.filter((log) => log.sessionId === progressSession.id)
+        : [],
+    [lessonLogs, progressSession]
+  );
   const [showAllReminders, setShowAllReminders] = useState(false);
   const [dismissedPostClassIds, setDismissedPostClassIds] = useState<Set<string>>(() =>
     readDismissedPostClassIds()
@@ -727,6 +736,7 @@ export function HomeView({
         // The original-slot marker disappears once the lesson happens.
         ...(status === 'completed' ? { originalPlannedDate: null, originalPlannedTime: null } : {}),
       });
+      await dismissCompletionReminder(session.id);
       if (status === 'completed' && !wasCompleted) {
         await applyPrepaidSessionDeduction(session.id);
       } else if (wasCompleted && status !== 'completed') {
@@ -741,6 +751,7 @@ export function HomeView({
           : undefined;
         const skipProgressLog = Boolean(session.studentId) && student?.trackProgress === false;
         if (!skipProgressLog) {
+          setIsEditingProgress(false);
           setProgressSession(session);
           setIsProgressModalOpen(true);
         }
@@ -759,45 +770,61 @@ export function HomeView({
   const closeProgressModal = () => {
     setIsProgressModalOpen(false);
     setProgressSession(undefined);
+    setIsEditingProgress(false);
   };
 
-  const handleProgressSave = async (payloads: ProgressLogPayload[]) => {
+  const handleProgressSave = async (payloads: ProgressLogPayload[], editExisting = false) => {
     const first = payloads[0];
     const errorMessage = (err: unknown) => (err instanceof Error ? err.message : t('common.unknownError'));
     const absentIds = new Set(
       payloads.flatMap((p) => p.absentStudents?.map((student) => student.studentId) ?? [])
     );
 
-    // Step 1: mark the session completed. This is the one write that must not
-    // be lost, so nothing else runs until it succeeds.
+    // Step 1: mark the session completed. When editing curriculum notes on an
+    // already-taught lesson, status and prepaid state must stay untouched.
     const target = sessions.find((s) => s.id === first.sessionId);
-    const shouldComplete = target ? target.status !== 'completed' : false;
-    const charge = target ? computeSessionCharge(target, students, enrollments, classes) : 0;
-    try {
-      await updateSession(first.sessionId, {
-        status: 'completed',
-        ...(shouldComplete ? { totalCharge: charge } : {}),
-        originalPlannedDate: null,
-        originalPlannedTime: null,
-      });
-    } catch (err) {
-      toast.error(`Failed to mark session completed: ${errorMessage(err)}`);
-      throw err; // keep the modal open so the user can retry
-    }
-
-    // The RPC is idempotent: a second call for the same session is a no-op.
-    if (shouldComplete) {
+    const shouldComplete = !editExisting && target ? target.status !== 'completed' : false;
+    if (!editExisting) {
+      const charge = target ? computeSessionCharge(target, students, enrollments, classes) : 0;
       try {
-        await applyPrepaidSessionDeduction(first.sessionId);
+        await updateSession(first.sessionId, {
+          status: 'completed',
+          ...(shouldComplete ? { totalCharge: charge } : {}),
+          originalPlannedDate: null,
+          originalPlannedTime: null,
+        });
       } catch (err) {
-        toast.error(`Prepaid deduction failed: ${errorMessage(err)}`);
+        toast.error(`Failed to mark session completed: ${errorMessage(err)}`);
+        throw err; // keep the modal open so the user can retry
+      }
+      await dismissCompletionReminder(first.sessionId);
+
+      // The RPC is idempotent: a second call for the same session is a no-op.
+      if (shouldComplete) {
+        try {
+          await applyPrepaidSessionDeduction(first.sessionId);
+        } catch (err) {
+          toast.error(`Prepaid deduction failed: ${errorMessage(err)}`);
+        }
       }
     }
 
     // Step 2: all remaining writes are independent of each other — run them
     // in parallel to cut round trips on slow networks.
-    const logTasks = payloads.map((p) =>
-      insertLessonLog(
+    const logTasks = payloads.map((p) => {
+      if (editExisting) {
+        const existing = lessonLogs.find(
+          (log) => log.sessionId === first.sessionId && log.curriculumId === p.curriculumId
+        );
+        if (existing) {
+          return updateLessonLog(existing.id, {
+            covered: p.covered,
+            nextUp: p.nextUp,
+            progressType: p.progressType,
+          });
+        }
+      }
+      return insertLessonLog(
         p.sessionId,
         p.classId,
         p.studentId,
@@ -805,8 +832,8 @@ export function HomeView({
         p.covered,
         p.nextUp,
         p.progressType
-      )
-    );
+      );
+    });
 
     const positionTasks: Promise<unknown>[] = payloads.map((p) =>
       advanceCurriculumPosition(
@@ -931,6 +958,12 @@ export function HomeView({
     setIsModalOpen(true);
   };
 
+  const openCurriculumEditor = (session: Session) => {
+    setIsEditingProgress(true);
+    setProgressSession(session);
+    setIsProgressModalOpen(true);
+  };
+
   const closeModal = () => {
     setIsModalOpen(false);
     setEditingSession(undefined);
@@ -1015,11 +1048,11 @@ export function HomeView({
                   {session.status === 'completed' ? (
                     <button
                       type="button"
-                      onClick={() => openEditModal(session)}
+                      onClick={() => openCurriculumEditor(session)}
                       className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
                     >
                       <ClipboardCheck className="w-3 h-3" />
-                      Edit details
+                      Curriculum
                     </button>
                   ) : (
                     <button
@@ -1376,11 +1409,11 @@ export function HomeView({
                       {session.status === 'completed' ? (
                         <button
                           type="button"
-                          onClick={() => openEditModal(session)}
+                          onClick={() => openCurriculumEditor(session)}
                           className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
                         >
                           <ClipboardCheck className="w-3 h-3" />
-                          Edit details
+                          Curriculum
                         </button>
                       ) : (
                         <button
@@ -1402,14 +1435,16 @@ export function HomeView({
                         <X className="w-3 h-3" />
                         Cancelled
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(session)}
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-600 text-[10px] font-medium hover:bg-slate-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
-                      >
-                        <CalendarIcon className="w-3 h-3" />
-                        Move
-                      </button>
+                      {session.status !== 'completed' && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(session)}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-slate-200 bg-white text-slate-600 text-[10px] font-medium hover:bg-slate-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700"
+                        >
+                          <CalendarIcon className="w-3 h-3" />
+                          Move
+                        </button>
+                      )}
                   </div>
                 </div>
                 </div>
@@ -1446,7 +1481,9 @@ export function HomeView({
           classes={classes}
           curricula={curricula}
           enrollments={enrollments}
-          onSave={handleProgressSave}
+          existingLogs={progressExistingLogs}
+          isEditing={isEditingProgress}
+          onSave={(payloads) => handleProgressSave(payloads, isEditingProgress)}
         />
       )}
     </div>

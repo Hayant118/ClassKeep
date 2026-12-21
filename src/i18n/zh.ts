@@ -294,6 +294,8 @@ export const zh: Messages = {
   'reminderText.upcoming': '即将开始：{name}，{minutes} 分钟后',
   'reminderText.body': '{names} — {time}（{duration} 分钟）',
   'reminderText.today': '今天：{count} 节课',
+  'reminderText.markTaught': '请确认课程状态：{name}',
+  'reminderText.markTaughtBody': '{names} · {date} {time} — 请确认出勤与课程记录。',
 
   'detail.tabOverview': '概览',
   'detail.tabLearning': '学习',
@@ -418,6 +420,7 @@ export const zh: Messages = {
   'progress.session': '课程',
   'progress.groupProgress': '班级进度',
   'progress.individualProgress': '一对一进度',
+  'progress.editProgress': '编辑课程记录',
   'progress.nextUpPlaceholder': '下一内容 — 例如：Unit 3C，第 49–52 页',
   'progress.hide': '隐藏',
   'progress.review': '复习',

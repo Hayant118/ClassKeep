@@ -1,7 +1,13 @@
 // src/utils/reminders.ts
 import { supabase } from '../lib/supabase';
-import type { Class, Reminder, Session, Student } from '../types';
-import { getNowInDisplayTz } from './timezone';
+import type { Class, Enrollment, Reminder, Session, Student } from '../types';
+import {
+  formatDateKeyInTz,
+  getDisplayTimezone,
+  getNowInDisplayTz,
+  toUtcIso,
+  todayKeyInDisplayTz,
+} from './timezone';
 import { getAppLocale } from '../storage';
 import { en, type TranslationKey } from '../i18n/en';
 import { zh } from '../i18n/zh';
@@ -18,6 +24,54 @@ function tr(key: TranslationKey, params?: Record<string, string | number>): stri
 }
 
 export const PRE_CLASS_STALE_MINUTES = 30;
+export const AUTO_COMPLETE_GRACE_HOURS = 24;
+
+const AUTO_COMPLETE_GRACE_MS = AUTO_COMPLETE_GRACE_HOURS * 60 * 60 * 1000;
+
+function sessionTimezone(
+  session: Session,
+  enrollments: Enrollment[],
+  students: Student[]
+): string {
+  if (session.classId) {
+    const enrollment = enrollments.find(
+      (e) => e.classId === session.classId && e.status === 'active'
+    );
+    if (enrollment) {
+      const student = students.find((s) => s.id === enrollment.studentId);
+      if (student?.timezone) return student.timezone;
+    }
+  } else if (session.studentId) {
+    const student = students.find((s) => s.id === session.studentId);
+    if (student?.timezone) return student.timezone;
+  }
+  return getDisplayTimezone();
+}
+
+/** Start time of a session in real UTC, using the student's/class's timezone. */
+export function sessionStartMs(
+  session: Session,
+  enrollments: Enrollment[],
+  students: Student[]
+): number {
+  return new Date(
+    toUtcIso(session.plannedDate, session.plannedTime, sessionTimezone(session, enrollments, students))
+  ).getTime();
+}
+
+/** True once a session has started but is still inside the confirmation window. */
+export function isAwaitingCompletionConfirmation(
+  session: Session,
+  enrollments: Enrollment[],
+  students: Student[],
+  nowMs: number = Date.now()
+): boolean {
+  if (session.status !== 'scheduled') return false;
+  const start = sessionStartMs(session, enrollments, students);
+  if (!Number.isFinite(start)) return false;
+  const elapsed = nowMs - start;
+  return elapsed >= 0 && elapsed < AUTO_COMPLETE_GRACE_MS;
+}
 
 /**
  * A pre_class reminder is stale once its session started more than
@@ -122,6 +176,53 @@ function getSessionStudentNames(
   return getStudentNamesForClass(session.classId, enrollments, students);
 }
 
+/** Prompt until a recently-started lesson is marked taught/cancelled/moved. */
+export async function checkPendingCompletionReminders(
+  sessions: Session[],
+  classes: Class[],
+  students: Student[],
+  enrollments: Enrollment[],
+  existingReminders: Reminder[]
+) {
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) return;
+
+  const nowMs = Date.now();
+  for (const session of sessions) {
+    if (!isAwaitingCompletionConfirmation(session, enrollments, students, nowMs)) continue;
+    if (reminderExists(existingReminders, 'unreviewed', session.id)) continue;
+
+    const name = getSessionDisplayName(classes, students, session);
+    const names = getSessionStudentNames(session, enrollments, students);
+    await createReminder({
+      user_id: userData.user.id,
+      type: 'unreviewed',
+      reference_id: session.id,
+      title: tr('reminderText.markTaught', { name }),
+      body: tr('reminderText.markTaughtBody', {
+        names,
+        date: session.plannedDate,
+        time: session.plannedTime.slice(0, 5),
+      }),
+      scheduled_at: new Date(sessionStartMs(session, enrollments, students)).toISOString(),
+    });
+  }
+}
+
+/** Called once a lesson no longer needs confirmation. */
+export async function dismissCompletionReminder(sessionId: string) {
+  const { error } = await supabase
+    .from('ck_reminders')
+    .update({ dismissed_at: new Date().toISOString() })
+    .eq('type', 'unreviewed')
+    .eq('reference_id', sessionId)
+    .is('dismissed_at', null);
+
+  if (error) {
+    console.error('[ClassKeep] Failed to dismiss completion reminder:', error);
+  }
+}
+
 export async function checkPreClassReminders(
   sessions: Session[],
   classes: Class[],
@@ -187,24 +288,29 @@ export async function checkPreClassReminders(
   }
 }
 
-// checkUnreviewedReminders REMOVED — was creating infinite reminder spam
-
 export async function generateDailyDigest(
   sessions: Session[],
   classes: Class[],
   _students: Student[],
-  existingReminders: Reminder[],
+  _existingReminders: Reminder[],
   dailyDigestTime: string = '08:00'
 ) {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKeyInDisplayTz();
 
-  const alreadyExists = existingReminders.some((r) => {
-    if (r.type !== 'daily_digest') return false;
-    return (r.created_at ?? '').slice(0, 10) === today;
-  });
+  // Include dismissed digests: otherwise dismissing one makes the next scan
+  // create a fresh copy every minute.
+  const { data: digestRows } = await supabase
+    .from('ck_reminders')
+    .select('created_at')
+    .eq('user_id', userData.user.id)
+    .eq('type', 'daily_digest');
+
+  const alreadyExists = (digestRows ?? []).some(
+    (row) => formatDateKeyInTz(row.created_at as string, getDisplayTimezone()) === today
+  );
 
   if (alreadyExists) return;
 
@@ -226,6 +332,6 @@ export async function generateDailyDigest(
     type: 'daily_digest',
     title: tr('reminderText.today', { count: todaysSessions.length }),
     body: items,
-    scheduled_at: `${today}T${dailyDigestTime}`,
+    scheduled_at: toUtcIso(today, dailyDigestTime, getDisplayTimezone()),
   });
 }

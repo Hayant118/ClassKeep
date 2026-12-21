@@ -8,7 +8,7 @@ const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   userId: '',
   preClassEnabled: true,
   preClassMinutes: 30,
-  unreviewedEnabled: false,
+  unreviewedEnabled: true,
   dailyDigestEnabled: true,
   dailyDigestTime: '08:00',
   browserNotificationsEnabled: false,

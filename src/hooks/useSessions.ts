@@ -2,7 +2,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Session, Enrollment, Student, Class } from '../types';
-import { DEFAULT_TIMEZONE, toUtcIso, formatDateKeyInTz, getNowInDisplayTz } from '../utils/timezone';
+import { todayKeyInDisplayTz } from '../utils/timezone';
+import { AUTO_COMPLETE_GRACE_HOURS, dismissCompletionReminder, sessionStartMs } from '../utils/reminders';
 import { computeSessionCharge } from '../utils/billing';
 import { applyPrepaidSessionDeduction } from '../utils/prepaid';
 
@@ -112,26 +113,6 @@ export function isSessionAutoCompleted(sessionId: string): boolean {
   return Date.now() - ts < AUTO_COMPLETE_WINDOW_MS;
 }
 
-function getSessionTimezone(
-  session: Session,
-  enrollments: Enrollment[],
-  students: Student[]
-): string {
-  if (session.classId) {
-    const enrollment = enrollments.find(
-      (e) => e.classId === session.classId && e.status === 'active'
-    );
-    if (enrollment) {
-      const student = students.find((s) => s.id === enrollment.studentId);
-      if (student?.timezone) return student.timezone;
-    }
-  } else if (session.studentId) {
-    const student = students.find((s) => s.id === session.studentId);
-    if (student?.timezone) return student.timezone;
-  }
-  return DEFAULT_TIMEZONE;
-}
-
 export async function checkAndAutoCompleteSessions(
   sessions: Session[],
   enrollments: Enrollment[],
@@ -141,16 +122,18 @@ export async function checkAndAutoCompleteSessions(
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return 0;
 
-  const now = new Date();
+  const nowMs = Date.now();
+  const graceMs = AUTO_COMPLETE_GRACE_HOURS * 60 * 60 * 1000;
   const sessionsToComplete: Session[] = [];
 
   for (const session of sessions) {
     if (session.status !== 'scheduled') continue;
     if (session.actualDate) continue;
 
-    const timezone = getSessionTimezone(session, enrollments, students);
-    const plannedUtc = new Date(toUtcIso(session.plannedDate, session.plannedTime, timezone));
-    if (plannedUtc > now) continue;
+    // Wait a full day so a long day / forgotten no-show can still be marked
+    // correctly by the user before the app assumes it happened.
+    const startMs = sessionStartMs(session, enrollments, students);
+    if (!Number.isFinite(startMs) || nowMs - startMs < graceMs) continue;
 
     const charge = computeSessionCharge(session, students, enrollments, classes);
     sessionsToComplete.push({ ...session, status: 'completed', totalCharge: charge });
@@ -173,6 +156,7 @@ export async function checkAndAutoCompleteSessions(
   if (sessionError) throw new Error(sessionError.message);
 
   for (const session of sessionsToComplete) {
+    await dismissCompletionReminder(session.id);
     if (session.classId || !session.studentId) continue;
     await applyPrepaidSessionDeduction(session.id);
   }
@@ -277,7 +261,7 @@ export function useSessions() {
     const { studentId, classId } = opts;
     if (!studentId && !classId) return 0;
 
-    const todayKey = formatDateKeyInTz(getNowInDisplayTz().toISOString(), DEFAULT_TIMEZONE);
+    const todayKey = todayKeyInDisplayTz();
 
     let query = supabase
       .from('ck_sessions')

@@ -3,15 +3,14 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import type { CalendarEvent } from '../types';
 import { Button } from './Button';
+import { todayKeyInDisplayTz } from '../utils/timezone';
 
 function isValidDateString(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 function todayKey(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return todayKeyInDisplayTz();
 }
 
 type EventPayload = Omit<CalendarEvent, 'id' | 'userId' | 'createdAt'>;

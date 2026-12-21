@@ -14,6 +14,7 @@ import { useReminders } from './hooks/useReminders';
 import { useReminderSettings } from './hooks/useReminderSettings';
 import type { Reminder, ThemePreference, AccentTheme } from './types';
 import {
+  checkPendingCompletionReminders,
   checkPreClassReminders,
   generateDailyDigest,
   isPreClassReminderStale,
@@ -322,6 +323,16 @@ function AppContent() {
           existing,
           settings.preClassMinutes,
           enrollments
+        );
+      }
+
+      if (settings.unreviewedEnabled) {
+        await checkPendingCompletionReminders(
+          sessions,
+          classes,
+          students,
+          enrollments,
+          existing
         );
       }
 

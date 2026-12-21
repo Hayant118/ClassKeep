@@ -89,6 +89,11 @@ function formatDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+/** `YYYY-MM-DD` for "today" in the user's display timezone, not UTC/browser time. */
+export function todayKeyInDisplayTz(): string {
+  return formatDateKey(getNowInDisplayTz());
+}
+
 function isValidDateString(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
 }

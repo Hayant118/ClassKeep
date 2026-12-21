@@ -64,6 +64,18 @@ function lessonLogFromDb(row: Record<string, unknown>): LessonLog {
   };
 }
 
+function lessonLogToDb(log: Partial<LessonLog>): Record<string, unknown> {
+  const map: Record<string, unknown> = {};
+  if (log.sessionId !== undefined) map.session_id = log.sessionId ?? null;
+  if (log.classId !== undefined) map.class_id = log.classId ?? null;
+  if (log.studentId !== undefined) map.student_id = log.studentId ?? null;
+  if (log.curriculumId !== undefined) map.curriculum_id = log.curriculumId;
+  if (log.covered !== undefined) map.covered = log.covered;
+  if (log.nextUp !== undefined) map.next_up = log.nextUp ?? null;
+  if (log.progressType !== undefined) map.progress_type = log.progressType;
+  return map;
+}
+
 export function useProgress() {
   const [classCurricula, setClassCurricula] = useState<ClassCurriculum[]>([]);
   const [studentCurricula, setStudentCurricula] = useState<StudentCurriculum[]>([]);
@@ -305,6 +317,21 @@ export function useProgress() {
     return newLog;
   };
 
+  const updateLessonLog = async (id: string, updates: Partial<LessonLog>) => {
+    const { data, error: sbError } = await supabase
+      .from('ck_lesson_logs')
+      .update(lessonLogToDb(updates))
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (sbError) throw new Error(sbError.message);
+
+    const updated = lessonLogFromDb(data);
+    setLessonLogs(prev => prev.map(log => (log.id === id ? updated : log)));
+    return updated;
+  };
+
   // Advance the linked curriculum's position (upsert so a missing row is
   // created instead of failing on the unique constraint). Kept separate from
   // the log insert so a failure here can't discard an already-saved log.
@@ -410,6 +437,7 @@ export function useProgress() {
     updateStudentCurriculum,
     deleteStudentCurriculum,
     insertLessonLog,
+    updateLessonLog,
     advanceCurriculumPosition,
     fetchLessonLogs,
   };

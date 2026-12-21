@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { TriangleAlert } from 'lucide-react';
 import { sessionsOverlap } from '../utils/calendar';
 import { computeSessionCharge } from '../utils/billing';
+import { getDisplayTimezone, todayKeyInDisplayTz } from '../utils/timezone';
 import {
   planStudentPrepaidAdjustment,
   applyStudentPrepaidAdjustment,
@@ -28,7 +29,7 @@ function isValidTimeString(value: string): boolean {
 }
 
 function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todayKeyInDisplayTz();
 }
 
 function addDaysToDateKey(dateKey: string, days: number): string {
@@ -167,7 +168,7 @@ export function SessionModal({
     [events, date]
   );
 
-  const defaultTimezone = initialTimezone || 'Asia/Shanghai';
+  const defaultTimezone = initialTimezone || getDisplayTimezone();
   // Student-first model: classes are GROUPS only. 1-on-1 sessions use studentId directly.
   const groupClasses = classes.filter((c) => c.type === 'group');
   const selectedClass = groupClasses.find((c) => c.id === classId);
