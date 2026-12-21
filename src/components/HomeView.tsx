@@ -179,6 +179,7 @@ interface ProgressPreview {
   color?: string;
   currentPosition?: string;
   nextUp?: string;
+  nextBookTitle?: string;
 }
 
 /**
@@ -189,10 +190,12 @@ interface ProgressPreview {
  */
 function CurriculumProgressRow({ preview }: { preview: ProgressPreview }) {
   const [expanded, setExpanded] = useState(false);
-  const { title, color, currentPosition, nextUp } = preview;
+  const { title, color, currentPosition, nextUp, nextBookTitle } = preview;
   const fullText = `${title}\n${nextUp ? `Next: ${nextUp}` : ''}${
     nextUp && currentPosition ? ' · ' : ''
-  }${currentPosition ? `covered ${currentPosition}` : ''}`.trim();
+  }${currentPosition ? `covered ${currentPosition}` : ''}${
+    nextBookTitle ? `\nNext book: ${nextBookTitle}` : ''
+  }`.trim();
 
   return (
     <button
@@ -220,6 +223,11 @@ function CurriculumProgressRow({ preview }: { preview: ProgressPreview }) {
           )}
           {currentPosition && (
             <span className="text-slate-500 dark:text-gray-400">covered {currentPosition}</span>
+          )}
+          {nextBookTitle && (
+            <span className="mt-0.5 block text-[10px] leading-tight text-slate-400 dark:text-gray-500 truncate">
+              Next book: {nextBookTitle}
+            </span>
           )}
         </span>
       </span>
@@ -610,9 +618,8 @@ export function HomeView({
     fetchLessonLogs();
   }, [fetchAllProgress, fetchLessonLogs]);
 
-  // Session cards resolve the "next class" book in order: the pinned
-  // next_curriculum_id, else the book of the most recent lesson log, else
-  // the first active link (most recently updated).
+  // Session cards show the most recently logged book as the history line,
+  // with the pinned / per-lesson next book called out separately.
   const classProgressPreview = useMemo(() => {
     const map = new Map<string, ProgressPreview>();
 
@@ -626,31 +633,39 @@ export function HomeView({
 
     // lessonLogs is ordered created_at desc, so the first row per class is
     // its most recent log.
-    const lastLogCurriculumByClass = new Map<string, string>();
+    const lastLogByClass = new Map<
+      string,
+      { curriculumId: string; nextCurriculumId?: string | null }
+    >();
     for (const log of lessonLogs) {
-      if (!log.classId || lastLogCurriculumByClass.has(log.classId)) continue;
-      lastLogCurriculumByClass.set(log.classId, log.curriculumId);
+      if (!log.classId || lastLogByClass.has(log.classId)) continue;
+      lastLogByClass.set(log.classId, {
+        curriculumId: log.curriculumId,
+        nextCurriculumId: log.nextCurriculumId,
+      });
     }
 
     for (const cls of classes) {
       const links = linksByClass.get(cls.id);
       if (!links || links.length === 0) continue;
-      const lastLogCurriculumId = lastLogCurriculumByClass.get(cls.id);
+      const history = lastLogByClass.get(cls.id);
       const chosen =
+        (history ? links.find((l) => l.curriculumId === history.curriculumId) : undefined) ??
         (cls.nextCurriculumId
           ? links.find((l) => l.curriculumId === cls.nextCurriculumId)
           : undefined) ??
-        (lastLogCurriculumId
-          ? links.find((l) => l.curriculumId === lastLogCurriculumId)
-          : undefined) ??
         links[0];
-      if (!chosen.currentPosition && !chosen.nextUp) continue;
+      if (!chosen) continue;
       const curriculum = curricula.find((c) => c.id === chosen.curriculumId);
+      const nextBookId = cls.nextCurriculumId ?? history?.nextCurriculumId ?? chosen.curriculumId;
+      const nextTitle = curricula.find((c) => c.id === nextBookId)?.title;
       map.set(cls.id, {
         title: curriculum?.title ?? t('home.curriculum'),
         color: curriculum?.color,
         currentPosition: chosen.currentPosition,
         nextUp: chosen.nextUp,
+        nextBookTitle:
+          nextTitle && nextTitle !== (curriculum?.title ?? '') ? nextTitle : undefined,
       });
     }
     return map;
@@ -669,31 +684,40 @@ export function HomeView({
 
     // lessonLogs is ordered created_at desc, so the first row per student is
     // their most recent log.
-    const lastLogCurriculumByStudent = new Map<string, string>();
+    const lastLogByStudent = new Map<
+      string,
+      { curriculumId: string; nextCurriculumId?: string | null }
+    >();
     for (const log of lessonLogs) {
-      if (!log.studentId || lastLogCurriculumByStudent.has(log.studentId)) continue;
-      lastLogCurriculumByStudent.set(log.studentId, log.curriculumId);
+      if (!log.studentId || lastLogByStudent.has(log.studentId)) continue;
+      lastLogByStudent.set(log.studentId, {
+        curriculumId: log.curriculumId,
+        nextCurriculumId: log.nextCurriculumId,
+      });
     }
 
     for (const student of students) {
       const links = linksByStudent.get(student.id);
       if (!links || links.length === 0) continue;
-      const lastLogCurriculumId = lastLogCurriculumByStudent.get(student.id);
+      const history = lastLogByStudent.get(student.id);
       const chosen =
+        (history ? links.find((l) => l.curriculumId === history.curriculumId) : undefined) ??
         (student.nextCurriculumId
           ? links.find((l) => l.curriculumId === student.nextCurriculumId)
           : undefined) ??
-        (lastLogCurriculumId
-          ? links.find((l) => l.curriculumId === lastLogCurriculumId)
-          : undefined) ??
         links[0];
-      if (!chosen.currentPosition && !chosen.nextUp) continue;
+      if (!chosen) continue;
       const curriculum = curricula.find((c) => c.id === chosen.curriculumId);
+      const nextBookId =
+        student.nextCurriculumId ?? history?.nextCurriculumId ?? chosen.curriculumId;
+      const nextTitle = curricula.find((c) => c.id === nextBookId)?.title;
       map.set(student.id, {
         title: curriculum?.title ?? t('home.curriculum'),
         color: curriculum?.color,
         currentPosition: chosen.currentPosition,
         nextUp: chosen.nextUp,
+        nextBookTitle:
+          nextTitle && nextTitle !== (curriculum?.title ?? '') ? nextTitle : undefined,
       });
     }
     return map;
@@ -820,6 +844,7 @@ export function HomeView({
           return updateLessonLog(existing.id, {
             covered: p.covered,
             nextUp: p.nextUp,
+            nextCurriculumId: p.nextCurriculumId,
             progressType: p.progressType,
           });
         }
@@ -831,6 +856,7 @@ export function HomeView({
         p.curriculumId,
         p.covered,
         p.nextUp,
+        p.nextCurriculumId,
         p.progressType
       );
     });
@@ -1483,6 +1509,13 @@ export function HomeView({
           enrollments={enrollments}
           existingLogs={progressExistingLogs}
           isEditing={isEditingProgress}
+          nextCurriculumId={
+            progressSession?.classId
+              ? classes.find((c) => c.id === progressSession.classId)?.nextCurriculumId
+              : progressSession?.studentId
+              ? students.find((s) => s.id === progressSession.studentId)?.nextCurriculumId
+              : undefined
+          }
           onSave={(payloads) => handleProgressSave(payloads, isEditingProgress)}
         />
       )}

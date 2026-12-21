@@ -259,6 +259,8 @@ export interface LessonLog {
   curriculumId: string;
   covered: string;
   nextUp?: string;
+  /** Book chosen as "next class" when this lesson was logged. */
+  nextCurriculumId?: string | null;
   progressType: 'group' | 'individual';
   createdAt: string;
 }

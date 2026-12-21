@@ -59,6 +59,7 @@ function lessonLogFromDb(row: Record<string, unknown>): LessonLog {
     curriculumId: row.curriculum_id as string,
     covered: (row.covered as string) ?? '',
     nextUp: (row.next_up as string | undefined) ?? undefined,
+    nextCurriculumId: (row.next_curriculum_id as string | undefined) ?? undefined,
     progressType: (row.progress_type as 'group' | 'individual') ?? 'individual',
     createdAt: row.created_at as string,
   };
@@ -72,6 +73,7 @@ function lessonLogToDb(log: Partial<LessonLog>): Record<string, unknown> {
   if (log.curriculumId !== undefined) map.curriculum_id = log.curriculumId;
   if (log.covered !== undefined) map.covered = log.covered;
   if (log.nextUp !== undefined) map.next_up = log.nextUp ?? null;
+  if (log.nextCurriculumId !== undefined) map.next_curriculum_id = log.nextCurriculumId ?? null;
   if (log.progressType !== undefined) map.progress_type = log.progressType;
   return map;
 }
@@ -288,6 +290,7 @@ export function useProgress() {
     curriculumId: string,
     covered: string,
     nextUp: string | undefined,
+    nextCurriculumId: string | undefined,
     progressType: 'group' | 'individual'
   ) => {
     const { data: userData } = await supabase.auth.getUser();
@@ -301,6 +304,7 @@ export function useProgress() {
       curriculum_id: curriculumId,
       covered,
       next_up: nextUp ?? null,
+      next_curriculum_id: nextCurriculumId ?? null,
       progress_type: progressType,
     };
 

@@ -32,6 +32,8 @@ interface ProgressLogModalProps {
   /** Existing logs for this session; when provided the modal edits them. */
   existingLogs?: LessonLog[];
   isEditing?: boolean;
+  /** Currently pinned next book; used when editing so the choice is preserved. */
+  nextCurriculumId?: string | null;
   onSave: (payloads: ProgressLogPayload[]) => Promise<void>;
 }
 
@@ -46,6 +48,7 @@ export function ProgressLogModal({
   isCatchUpOverride,
   existingLogs = [],
   isEditing = false,
+  nextCurriculumId,
   onSave,
 }: ProgressLogModalProps) {
   const { t } = useI18n();
@@ -117,7 +120,7 @@ export function ProgressLogModal({
     setCurriculumId(first.curriculumId);
     setCovered(first.covered);
     setNextUp(first.nextUp ?? '');
-    setNextClassId('');
+    setNextClassId(nextCurriculumId ?? first.nextCurriculumId ?? '');
     setSelectedIds(logs.map((log) => log.curriculumId));
     setEntries(
       Object.fromEntries(
@@ -127,7 +130,7 @@ export function ProgressLogModal({
         ])
       )
     );
-  }, [isOpen, session.id, isEditing, existingLogs]);
+  }, [isOpen, session.id, isEditing, existingLogs, nextCurriculumId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -169,13 +172,16 @@ export function ProgressLogModal({
   // "Next class" options: the class's or student's active books. Default is
   // the book being logged — the selected one in single/group mode, the first
   // checked one in multi mode — until the user picks something else.
-  const nextClassOptions = useMemo(
-    () =>
-      activeLinks
-        .map((l) => curricula.find((c) => c.id === l.curriculumId))
-        .filter((c): c is Curriculum => Boolean(c)),
-    [activeLinks, curricula]
-  );
+  const nextClassOptions = useMemo(() => {
+    const options = activeLinks
+      .map((l) => curricula.find((c) => c.id === l.curriculumId))
+      .filter((c): c is Curriculum => Boolean(c));
+    if (nextCurriculumId && !options.some((c) => c.id === nextCurriculumId)) {
+      const pinned = curricula.find((c) => c.id === nextCurriculumId);
+      if (pinned) options.push(pinned);
+    }
+    return options;
+  }, [activeLinks, curricula, nextCurriculumId]);
   const nextClassDefaultId = multiMode ? (selectedIds[0] ?? '') : curriculumId;
   const nextClassValue =
     nextClassOptions.find((c) => c.id === nextClassId)?.id ??
