@@ -716,18 +716,16 @@ export function StudentDetailView() {
 
   const handleSessionSave = async (
     session: Omit<Session, 'id' | 'userId' | 'createdAt'> | Array<Omit<Session, 'id' | 'userId' | 'createdAt'>>
-  ) => {
-    try {
-      // Non-draft modal only ever saves one session; array is defensive.
-      const items = Array.isArray(session) ? session : [session];
-      for (const item of items) {
-        await addSession(item);
-      }
-      await fetchEnrollments();
-      toast.success(items.length > 1 ? `${items.length} sessions created` : t('detail.sessionCreated'));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('detail.failedCreateSession'));
+  ): Promise<Session[]> => {
+    // Non-draft modal only ever saves one session; array is defensive.
+    const items = Array.isArray(session) ? session : [session];
+    const created: Session[] = [];
+    for (const item of items) {
+      created.push(await addSession(item));
     }
+    await fetchEnrollments();
+    toast.success(items.length > 1 ? `${items.length} sessions created` : t('detail.sessionCreated'));
+    return created;
   };
 
   const handleSessionDelete = async (sessionId: string) => {

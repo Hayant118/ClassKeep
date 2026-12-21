@@ -1,7 +1,7 @@
 // src/components/ReviewExport.tsx
 import type { CSSProperties, ReactNode } from 'react';
 import type { Session, Class, Student, Enrollment } from '../types';
-import { formatMoney } from '../utils/billing';
+import { formatMoney, resolveSessionCharge } from '../utils/billing';
 
 interface ReviewExportProps {
   months: Array<{ month: number; year: number }>;
@@ -422,30 +422,14 @@ export function ReviewExport({
 
     const totalCharge =
       Math.round(
-        monthSessions.reduce((sum, s) => {
-          if (s.status !== 'completed' && !s.isAdditional) return sum;
-
-          if (classGroup) {
-            const hours = s.durationMinutes / 60;
-            if (s.rateMode === 'flat' && s.rateValue != null) {
-              return sum + s.rateValue;
-            }
-            if (s.rateMode === 'override' && s.rateValue != null) {
-              return sum + s.rateValue * hours;
-            }
-            const rate = classGroup.defaultRate ?? 0;
-            return sum + rate * hours;
-          }
-
-          if (student) {
-            return sum + computeSessionCharge(s, student, enrollments);
-          }
-          const owner = resolveOwner(s);
-          if (owner) {
-            return sum + computeSessionCharge(s, owner, enrollments);
-          }
-          return sum + (s.totalCharge ?? 0);
-        }, 0) * 100
+        monthSessions
+          .filter((s) => s.status === 'completed' || s.isAdditional)
+          .reduce(
+            (sum, s) =>
+              sum +
+              resolveSessionCharge(s, familyGroupStudents ?? students, enrollments ?? [], classes),
+            0
+          ) * 100
       ) / 100;
 
     return {
@@ -813,25 +797,3 @@ export function ReviewExport({
   );
 }
 
-function computeSessionCharge(
-  session: Session,
-  student: Student | undefined,
-  enrollments: Enrollment[]
-): number {
-  const hours = session.durationMinutes / 60;
-  if (session.rateMode === 'flat' && session.rateValue != null) {
-    return session.rateValue;
-  }
-  let hourly = 0;
-  if (session.rateMode === 'override' && session.rateValue != null) {
-    hourly = session.rateValue;
-  } else if (student) {
-    const enrollment = session.classId
-      ? enrollments.find(
-          (e) => e.studentId === student.id && e.classId === session.classId && e.status === 'active'
-        )
-      : undefined;
-    hourly = enrollment?.customRate ?? student.defaultRate ?? 0;
-  }
-  return hourly * hours;
-}

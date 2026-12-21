@@ -148,6 +148,8 @@ export const en = {
   'session.selectTarget': 'Please select a student, group class, or guest',
   'session.selectOneOnly': 'Please select only one of student, group class, or guest',
   'session.conflict': 'This conflicts with {name} at {time}. Schedule anyway?',
+  'session.confirmChargeCorrection': 'Change the recorded charge from {old} to {new}? The prepaid balance will be adjusted by {delta}.',
+  'session.completedEditHint': 'This lesson is already completed. Notes are safe to edit; the recorded charge stays the same unless you change the rate or duration.',
   'session.failedSave': 'Failed to save session',
   'session.deleteConfirm': 'Are you sure you want to delete this session?',
   'session.editDraft': 'Edit Draft Session',

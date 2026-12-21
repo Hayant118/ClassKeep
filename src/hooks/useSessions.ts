@@ -1,8 +1,9 @@
 // src/hooks/useSessions.ts
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
-import type { Session, Enrollment, Student } from '../types';
+import type { Session, Enrollment, Student, Class } from '../types';
 import { DEFAULT_TIMEZONE, toUtcIso, formatDateKeyInTz, getNowInDisplayTz } from '../utils/timezone';
+import { computeSessionCharge } from '../utils/billing';
 import { applyPrepaidSessionDeduction } from '../utils/prepaid';
 
 function fromDb(row: Record<string, unknown>): Session {
@@ -11,6 +12,8 @@ function fromDb(row: Record<string, unknown>): Session {
     userId: row.user_id as string,
     classId: (row.class_id as string | undefined) ?? undefined,
     studentId: (row.student_id as string | undefined) ?? undefined,
+    guestName: (row.guest_name as string | undefined) ?? undefined,
+    guestRate: (row.guest_rate as number | null | undefined) ?? undefined,
     plannedDate: row.planned_date as string,
     plannedTime: row.planned_time as string,
     actualDate: (row.actual_date as string | null) ?? null,
@@ -20,6 +23,9 @@ function fromDb(row: Record<string, unknown>): Session {
     rateValue: (row.rate_value as number | null) ?? null,
     totalCharge: (row.total_charge as number | null) ?? null,
     prepaidDeducted: (row.prepaid_deducted as boolean | undefined) ?? false,
+    isAdditional: (row.is_additional as boolean | undefined) ?? undefined,
+    isCatchUp: (row.is_catch_up as boolean | undefined) ?? undefined,
+    isOnline: (row.is_online as boolean | undefined) ?? undefined,
     // Defensive fallback: historical 'no-show' rows (the DB enum value stays)
     // surface as cancelled so they render and bill like cancellations.
     status: (row.status === 'no-show' ? 'cancelled' : row.status) as Session['status'],
@@ -36,6 +42,8 @@ function toDb(s: Partial<Session>): Record<string, unknown> {
   const map: Record<string, unknown> = {};
   if (s.classId !== undefined) map.class_id = s.classId ?? null;
   if (s.studentId !== undefined) map.student_id = s.studentId ?? null;
+  if (s.guestName !== undefined) map.guest_name = s.guestName ?? null;
+  if (s.guestRate !== undefined) map.guest_rate = s.guestRate ?? null;
   if (s.plannedDate !== undefined) map.planned_date = s.plannedDate;
   if (s.plannedTime !== undefined) map.planned_time = s.plannedTime;
   if (s.actualDate !== undefined) map.actual_date = s.actualDate;
@@ -45,6 +53,9 @@ function toDb(s: Partial<Session>): Record<string, unknown> {
   if (s.rateValue !== undefined) map.rate_value = s.rateValue;
   if (s.totalCharge !== undefined) map.total_charge = s.totalCharge;
   if (s.prepaidDeducted !== undefined) map.prepaid_deducted = s.prepaidDeducted;
+  if (s.isAdditional !== undefined) map.is_additional = s.isAdditional ?? false;
+  if (s.isCatchUp !== undefined) map.is_catch_up = s.isCatchUp ?? false;
+  if (s.isOnline !== undefined) map.is_online = s.isOnline ?? false;
   if (s.status !== undefined) map.status = s.status;
   if (s.movedFromDate !== undefined) map.moved_from_date = s.movedFromDate;
   if (s.movedFromTime !== undefined) map.moved_from_time = s.movedFromTime;
@@ -121,42 +132,11 @@ function getSessionTimezone(
   return DEFAULT_TIMEZONE;
 }
 
-function computeAutoCompleteCharge(
-  session: Session,
-  enrollments: Enrollment[],
-  students: Student[]
-): number {
-  const hours = session.durationMinutes / 60;
-
-  if (session.rateMode === 'flat' && session.rateValue != null) {
-    return session.rateValue;
-  }
-
-  if (session.rateMode === 'override' && session.rateValue != null) {
-    return session.rateValue * hours;
-  }
-
-  let rate = 0;
-  if (session.classId) {
-    const enrollment = enrollments.find(
-      (e) => e.classId === session.classId && e.status === 'active'
-    );
-    if (enrollment) {
-      const student = students.find((s) => s.id === enrollment.studentId);
-      rate = enrollment.customRate ?? student?.defaultRate ?? 0;
-    }
-  } else if (session.studentId) {
-    const student = students.find((s) => s.id === session.studentId);
-    rate = student?.defaultRate ?? 0;
-  }
-
-  return rate * hours;
-}
-
 export async function checkAndAutoCompleteSessions(
   sessions: Session[],
   enrollments: Enrollment[],
-  students: Student[]
+  students: Student[],
+  classes: Class[]
 ): Promise<number> {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return 0;
@@ -172,7 +152,7 @@ export async function checkAndAutoCompleteSessions(
     const plannedUtc = new Date(toUtcIso(session.plannedDate, session.plannedTime, timezone));
     if (plannedUtc > now) continue;
 
-    const charge = computeAutoCompleteCharge(session, enrollments, students);
+    const charge = computeSessionCharge(session, students, enrollments, classes);
     sessionsToComplete.push({ ...session, status: 'completed', totalCharge: charge });
   }
 

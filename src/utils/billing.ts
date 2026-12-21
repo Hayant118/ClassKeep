@@ -133,25 +133,42 @@ export function parseSessionDate(session: Session): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-// Rate logic: guest sessions bill guestRate hourly; 'flat' is a fixed
-// per-session charge; 'override' bills rateValue hourly; 'auto' bills a
-// group class collectively at class.defaultRate, or a 1-on-1 session at
-// the student's defaultRate, hourly.
+export interface ChargeInput {
+  rateMode: Session['rateMode'];
+  rateValue: number | null;
+  classId?: string;
+  studentId?: string;
+  guestName?: string;
+  guestRate?: number;
+  durationMinutes: number;
+}
+
+/**
+ * The one place that decides what a lesson is worth.
+ *
+ * Completed lessons are receipts: we return the charge recorded at the time
+ * the lesson happened, so later rate changes never rewrite history. Scheduled
+ * lessons (and new edits) are priced from current rates.
+ */
 export function resolveSessionCharge(
   session: Session,
   students: Student[],
   enrollments: Enrollment[],
   classes: Class[]
 ): number {
-  const hours = session.durationMinutes / 60;
-  if (session.guestName) {
-    return (session.guestRate ?? 0) * hours;
+  if (session.status === 'completed' && session.totalCharge != null) {
+    return session.totalCharge;
   }
+
+  const hours = session.durationMinutes / 60;
   if (session.rateMode === 'flat' && session.rateValue != null) {
     return session.rateValue;
   }
   if (session.rateMode === 'override' && session.rateValue != null) {
     return session.rateValue * hours;
+  }
+  if (session.guestName) {
+    return (session.guestRate ?? 0) * hours;
   }
   // Group classes bill as a unit at the class rate — never per student and
   // never via enrollment.customRate.
@@ -177,6 +194,40 @@ export function resolveSessionCharge(
     return computed;
   }
   return session.totalCharge ?? 0;
+}
+
+/** Price a lesson from current settings without treating it as a completed receipt. */
+export function computeSessionCharge(
+  input: ChargeInput,
+  students: Student[],
+  enrollments: Enrollment[],
+  classes: Class[]
+): number {
+  const draft: Session = {
+    id: '',
+    userId: '',
+    classId: input.classId,
+    studentId: input.studentId,
+    guestName: input.guestName,
+    guestRate: input.guestRate,
+    plannedDate: '',
+    plannedTime: '',
+    actualDate: null,
+    actualTime: null,
+    durationMinutes: input.durationMinutes,
+    rateMode: input.rateMode,
+    rateValue: input.rateValue,
+    totalCharge: null,
+    prepaidDeducted: false,
+    status: 'scheduled',
+    movedFromDate: null,
+    movedFromTime: null,
+    originalPlannedDate: null,
+    originalPlannedTime: null,
+    notes: '',
+    createdAt: '',
+  };
+  return resolveSessionCharge(draft, students, enrollments, classes);
 }
 
 export function calculateMonthlyIncome(sessions: Session[], students: Student[], enrollments: Enrollment[], classes: Class[]): MonthlyIncome[] {

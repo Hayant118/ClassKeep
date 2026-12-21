@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { TriangleAlert } from 'lucide-react';
 import { sessionsOverlap } from '../utils/calendar';
+import { computeSessionCharge } from '../utils/billing';
 import {
   planStudentPrepaidAdjustment,
   applyStudentPrepaidAdjustment,
@@ -54,7 +55,9 @@ interface SessionModalProps {
   isDraft?: boolean;
   curricula?: Curriculum[];
   onLogProgress?: (payloads: ProgressLogPayload[]) => Promise<void>;
-  onSave: (session: SessionPayload | SessionPayload[]) => void;
+  onSave: (
+    session: SessionPayload | SessionPayload[]
+  ) => Promise<Session | Session[] | void> | Session | Session[] | void;
   onUpdate: (id: string, updates: Partial<Session>) => void;
   onDelete: (id: string) => void;
   /** Edit-mode "Move…" action: parent closes the modal and starts pick-a-day. */
@@ -83,52 +86,6 @@ function getStatusOptions(
     { value: 'cancelled', label: t('common.cancelled') },
     { value: 'holiday', label: t('common.holiday') },
   ];
-}
-
-interface ChargeInput {
-  rateMode: Session['rateMode'];
-  rateValue: number | null;
-  classId?: string;
-  studentId?: string;
-  durationMinutes: number;
-  students: Student[];
-  enrollments: Enrollment[];
-}
-
-function computeSessionCharge({
-  rateMode,
-  rateValue,
-  classId,
-  studentId,
-  durationMinutes,
-  students,
-  enrollments,
-}: ChargeInput): number {
-  const hours = durationMinutes / 60;
-
-  if (rateMode === 'flat' && rateValue != null) {
-    return rateValue;
-  }
-
-  if (rateMode === 'override' && rateValue != null) {
-    return rateValue * hours;
-  }
-
-  if (classId) {
-    const enrollment = enrollments.find((e) => e.classId === classId && e.status === 'active');
-    const rate =
-      enrollment?.customRate ??
-      (enrollment ? students.find((s) => s.id === enrollment.studentId)?.defaultRate : null) ??
-      0;
-    return rate * hours;
-  }
-
-  if (studentId) {
-    const student = students.find((s) => s.id === studentId);
-    return (student?.defaultRate ?? 0) * hours;
-  }
-
-  return 0;
 }
 
 export function SessionModal({
@@ -391,18 +348,43 @@ export function SessionModal({
     const wasCompleted = session?.status === 'completed';
     const nowCompleted = status === 'completed';
 
-    const charge = computeSessionCharge({
-      rateMode,
-      rateValue: finalRateValue,
-      classId: classId || undefined,
-      studentId: studentId || undefined,
-      durationMinutes: finalDuration,
+    // A completed lesson is a receipt. Editing notes must never re-price it;
+    // only an explicit change to rate/duration/target recalculates the charge.
+    const rateFieldsChanged =
+      !!session &&
+      (rateMode !== session.rateMode ||
+        (finalRateValue ?? null) !== (session.rateValue ?? null) ||
+        finalDuration !== session.durationMinutes ||
+        (classId || undefined) !== session.classId ||
+        (studentId || undefined) !== session.studentId ||
+        (guestName || undefined) !== session.guestName ||
+        (guestRate ?? null) !== (session.guestRate ?? null));
+
+    const computedCharge = computeSessionCharge(
+      {
+        rateMode,
+        rateValue: finalRateValue,
+        classId: classId || undefined,
+        studentId: studentId || undefined,
+        guestName: guestName || undefined,
+        guestRate: guestRate ?? undefined,
+        durationMinutes: finalDuration,
+      },
       students,
       enrollments,
-    });
+      classes
+    );
+    const charge = nowCompleted
+      ? !wasCompleted || rateFieldsChanged || session?.totalCharge == null
+        ? computedCharge
+        : session.totalCharge ?? 0
+      : computedCharge;
 
     const chargeChanged =
-      wasCompleted && nowCompleted && Math.abs((session?.totalCharge ?? 0) - charge) > 0.005;
+      wasCompleted &&
+      nowCompleted &&
+      rateFieldsChanged &&
+      Math.abs((session?.totalCharge ?? 0) - charge) > 0.005;
     const prepaidAction = isDraft
       ? null
       : chargeChanged
@@ -412,6 +394,18 @@ export function SessionModal({
       : wasCompleted && !nowCompleted
       ? 'restore'
       : null;
+
+    if (isEditingCompleted && prepaidAction === 'correct' && session?.prepaidDeducted) {
+      const delta = (session.totalCharge ?? 0) - charge;
+      const confirmed = confirm(
+        t('session.confirmChargeCorrection', {
+          old: session.totalCharge ?? 0,
+          new: charge,
+          delta,
+        })
+      );
+      if (!confirmed) return;
+    }
 
     // New sessions do not yet have an id for the atomic RPC, so keep the
     // client-side path only for that case. Existing sessions always use the
@@ -521,7 +515,20 @@ export function SessionModal({
         // Single batched call: some onSave implementations (draft proposals)
         // rewrite the full draft list from their captured state, so calling
         // once per week group would make each call overwrite the previous.
-        await onSave([...payloads, ...weeklyPayloadGroups.flat()]);
+        const saved = await onSave([...payloads, ...weeklyPayloadGroups.flat()]);
+        const savedList = Array.isArray(saved) ? saved : saved ? [saved] : [];
+        const newSessionId = savedList[0]?.id;
+
+        // New completed prepaid sessions must be stamped by the atomic RPC,
+        // otherwise later edits cannot restore or correct the deduction.
+        if (!isDraft && prepaidAction === 'deduct' && newSessionId) {
+          const deducted = await applyPrepaidSessionDeduction(newSessionId);
+          if (!deducted && newSessionPrepaidAdjustment) {
+            await applyStudentPrepaidAdjustment(newSessionPrepaidAdjustment, updateStudent);
+          }
+        } else if (!isDraft && newSessionPrepaidAdjustment) {
+          await applyStudentPrepaidAdjustment(newSessionPrepaidAdjustment, updateStudent);
+        }
       }
 
       if (!isDraft && session) {
@@ -532,8 +539,6 @@ export function SessionModal({
         } else if (prepaidAction === 'correct') {
           await correctPrepaidSessionCharge(session.id, charge);
         }
-      } else if (!isDraft && newSessionPrepaidAdjustment) {
-        await applyStudentPrepaidAdjustment(newSessionPrepaidAdjustment, updateStudent);
       }
 
       onClose();
@@ -566,6 +571,12 @@ export function SessionModal({
           <div className="text-xs text-slate-500 dark:text-gray-400">
             Timezone: {defaultTimezone}
           </div>
+
+          {isEditingCompleted && (
+            <p className="-mt-2 text-xs text-emerald-700 dark:text-emerald-300">
+              {t('session.completedEditHint')}
+            </p>
+          )}
 
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1">{t('common.student')}</label>

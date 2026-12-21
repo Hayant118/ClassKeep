@@ -121,6 +121,8 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
         const classStudentIds = classToStudents.get(session.classId) || [];
         return classStudentIds.some((sid) => selectedStudentIds.has(sid));
       }
+      // Guest lessons have no student/class chip; always show them.
+      if (session.guestName) return true;
       return false;
     });
   }, [sessions, classToStudents, selectedStudentIds, selectedClassIds]);
@@ -302,17 +304,15 @@ export function Calendar({ students, classes, enrollments = [], updateStudent }:
 
   const handleSaveSession = async (
     session: Omit<Session, 'id' | 'userId' | 'createdAt'> | Array<Omit<Session, 'id' | 'userId' | 'createdAt'>>
-  ) => {
-    try {
-      // Non-draft modal only ever saves one session; array is defensive.
-      const items = Array.isArray(session) ? session : [session];
-      for (const item of items) {
-        await addSession(item);
-      }
-      toast.success(items.length > 1 ? `${items.length} sessions saved` : t('calendar.sessionSaved'));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('calendar.failedSaveSession'));
+  ): Promise<Session[]> => {
+    // Non-draft modal only ever saves one session; array is defensive.
+    const items = Array.isArray(session) ? session : [session];
+    const created: Session[] = [];
+    for (const item of items) {
+      created.push(await addSession(item));
     }
+    toast.success(items.length > 1 ? `${items.length} sessions saved` : t('calendar.sessionSaved'));
+    return created;
   };
 
   const handleUpdateSession = async (id: string, updates: Partial<Session>) => {

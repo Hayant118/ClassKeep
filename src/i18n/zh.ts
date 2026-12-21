@@ -141,6 +141,8 @@ export const zh: Messages = {
   'session.selectTarget': '请选择学生、班级或访客',
   'session.selectOneOnly': '只能选择学生、班级或访客中的一项',
   'session.conflict': '此时段与 {time} 的 {name} 冲突，仍要安排吗？',
+  'session.confirmChargeCorrection': '将已记录的费用从 {old} 改为 {new}？预付余额将相应调整 {delta}。',
+  'session.completedEditHint': '本节课已完成。可放心编辑备注；除非修改费率或时长，否则已记录费用不会改变。',
   'session.failedSave': '保存课程失败',
   'session.deleteConfirm': '确定删除这节课程吗？',
   'session.editDraft': '编辑草稿课程',

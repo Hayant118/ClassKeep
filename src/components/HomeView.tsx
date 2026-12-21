@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { Clock, AlertTriangle, ClipboardCheck, Sun, X, Calendar as CalendarIcon, ChevronLeft, ChevronRight, ChevronDown, Check, ArrowRightLeft, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePreferences } from '../hooks/usePreferences';
-import { formatMoney, getBillingDate, resolveSessionCharge } from '../utils/billing';
+import { computeSessionCharge, formatMoney, getBillingDate, resolveSessionCharge } from '../utils/billing';
 import { useProposals } from '../hooks/useProposals';
 import { useReminders } from '../hooks/useReminders';
 import { useCurricula } from '../hooks/useCurricula';
@@ -704,6 +704,12 @@ export function HomeView({
 
   const handleQuickStatus = async (session: Session, status: Session['status']) => {
     if (statusUpdating.has(session.id)) return;
+    // Clicking the status a lesson already has is a no-op. In particular,
+    // re-clicking "Taught" must not re-price a completed lesson.
+    if (status === session.status) {
+      dismissFromBanner(session.id);
+      return;
+    }
     setStatusUpdating((previous) => new Set(previous).add(session.id));
 
     try {
@@ -713,7 +719,7 @@ export function HomeView({
       // triggered again from stale UI state.
       const charge =
         status === 'completed'
-          ? resolveSessionCharge(session, students, enrollments, classes)
+          ? computeSessionCharge(session, students, enrollments, classes)
           : session.totalCharge ?? 0;
       await updateSession(session.id, {
         status,
@@ -766,7 +772,7 @@ export function HomeView({
     // be lost, so nothing else runs until it succeeds.
     const target = sessions.find((s) => s.id === first.sessionId);
     const shouldComplete = target ? target.status !== 'completed' : false;
-    const charge = target ? resolveSessionCharge(target, students, enrollments, classes) : 0;
+    const charge = target ? computeSessionCharge(target, students, enrollments, classes) : 0;
     try {
       await updateSession(first.sessionId, {
         status: 'completed',
@@ -1006,15 +1012,26 @@ export function HomeView({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickStatus(session, 'completed')}
-                    disabled={statusUpdating.has(session.id)}
-                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
-                  >
-                    <Check className="w-3 h-3" />
-                    Taught
-                  </button>
+                  {session.status === 'completed' ? (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(session)}
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
+                    >
+                      <ClipboardCheck className="w-3 h-3" />
+                      Edit details
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickStatus(session, 'completed')}
+                      disabled={statusUpdating.has(session.id)}
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
+                    >
+                      <Check className="w-3 h-3" />
+                      Taught
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleQuickStatus(session, 'cancelled')}
@@ -1356,15 +1373,26 @@ export function HomeView({
                     </span>
                   )}
                   <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleQuickStatus(session, 'completed')}
-                        disabled={statusUpdating.has(session.id)}
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
-                      >
-                        <Check className="w-3 h-3" />
-                        Taught
-                      </button>
+                      {session.status === 'completed' ? (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(session)}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
+                        >
+                          <ClipboardCheck className="w-3 h-3" />
+                          Edit details
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickStatus(session, 'completed')}
+                          disabled={statusUpdating.has(session.id)}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px] font-medium hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-800 dark:hover:bg-emerald-900/50"
+                        >
+                          <Check className="w-3 h-3" />
+                          Taught
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleQuickStatus(session, 'cancelled')}
