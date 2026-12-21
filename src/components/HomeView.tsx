@@ -1099,10 +1099,7 @@ export function HomeView({
                   {todaysSessionsCount}
                 </div>
                 <div className="mt-0.5 text-xs text-indigo-600 dark:text-indigo-400">
-                  {t(
-                    todaysSessionsCount === 1 ? 'home.sessionsToday' : 'home.sessionsTodayPlural',
-                    { count: todaysSessionsCount }
-                  )}
+                  {t('home.sessionsToday')}
                 </div>
               </div>
 
@@ -1133,10 +1130,7 @@ export function HomeView({
                   {pendingProposalsCount}
                 </div>
                 <div className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
-                  {t(
-                    pendingProposalsCount === 1 ? 'home.pendingProposals' : 'home.pendingProposalsPlural',
-                    { count: pendingProposalsCount }
-                  )}
+                  {t('home.pendingProposals')}
                 </div>
               </div>
             </div>
